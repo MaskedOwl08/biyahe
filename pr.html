@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Purchase Requests · TMO Cuyo</title>
+<meta name="theme-color" content="#050B2E">
+<style>
+:root{--bg:#050B2E;--panel:#0C1240;--panel2:#101850;--line:rgba(255,255,255,.1);--text:#F1F5FF;--muted:#8E9AC9;
+ --active:#3B4EF0;--green:#2DD4A7;--pink:#F0568F;--yellow:#FBBF24;--blue:#5B8CFF;--orange:#FB923C}
+*{box-sizing:border-box;margin:0}
+body{font-family:-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);min-height:100vh;
+ background:radial-gradient(1200px 700px at 80% -10%,#0D1666 0%,transparent 60%),var(--bg)}
+a{color:inherit;text-decoration:none}
+.top{display:flex;align-items:center;gap:14px;padding:18px 28px;border-bottom:1px solid var(--line)}
+.top a.back{color:var(--blue);font-weight:700;font-size:14px}
+.top h1{font-size:20px;flex:1}.top .sync{font-size:12px;color:var(--muted)}
+button{font-family:inherit;cursor:pointer}
+.btn{border:0;border-radius:12px;padding:11px 18px;font-weight:800;font-size:13.5px;background:var(--active);color:#fff}
+.btn.sec{background:rgba(255,255,255,.07);border:1px solid var(--line)}
+.btn.ok{background:var(--green);color:#052;}.btn.no{background:var(--pink)}
+main{max-width:1200px;margin:0 auto;padding:24px 28px 60px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px}
+.kpi{background:linear-gradient(160deg,var(--panel2),var(--panel));border:1px solid var(--line);border-top:3px solid var(--c,var(--blue));border-radius:16px;padding:14px 16px}
+.kpi small{color:var(--muted);font-size:11.5px;letter-spacing:.06em;text-transform:uppercase}.kpi b{display:block;font-size:28px;margin-top:4px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;flex:1}
+.tabs button{background:transparent;border:1px solid var(--line);color:#B7C0E8;padding:8px 14px;border-radius:99px;font-size:13px;font-weight:700}
+.tabs button.on{background:var(--active);border-color:var(--active);color:#fff}
+input,select,textarea{font-family:inherit;background:#080E38;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:10px 12px;font-size:14px;width:100%}
+.bar input[type=search]{width:220px}
+.box{background:linear-gradient(160deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:18px;overflow:hidden}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:12px 16px;border-bottom:1px solid var(--line)}
+td{padding:13px 16px;border-bottom:1px solid var(--line);font-size:14px}
+tr.row{cursor:pointer}tr.row:hover td{background:rgba(255,255,255,.03)}
+td.n{font:700 13px ui-monospace,Menlo,monospace;color:var(--yellow)}td.amt{text-align:right;font-variant-numeric:tabular-nums}
+.st{font-size:10.5px;font-weight:800;letter-spacing:.05em;padding:4px 9px;border-radius:7px;text-transform:uppercase;white-space:nowrap}
+.st.draft{background:rgba(148,163,184,.15);color:#94A3B8}.st.pending{background:rgba(251,191,36,.15);color:var(--yellow)}
+.st.approved{background:rgba(45,212,167,.15);color:var(--green)}.st.disapproved{background:rgba(240,86,143,.15);color:var(--pink)}
+.st.completed{background:rgba(91,140,255,.18);color:var(--blue)}
+.empty{padding:40px;text-align:center;color:var(--muted)}
+.gate{position:fixed;inset:0;display:none;place-items:center;background:var(--bg);z-index:50;text-align:center;padding:20px}
+.gate.show{display:grid}.gate p{color:var(--muted);margin:8px 0 18px}
+/* modal */
+.mbg{position:fixed;inset:0;background:rgba(2,5,25,.78);display:none;align-items:flex-start;justify-content:center;overflow:auto;z-index:20;padding:30px 14px}
+.mbg.open{display:flex}
+.modal{background:#0A103A;border:1px solid var(--line);border-radius:20px;width:100%;max-width:820px;padding:24px}
+.modal h2{font-size:18px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center}
+.modal h2 button{background:none;border:0;color:var(--muted);font-size:22px}
+.f{display:grid;grid-template-columns:1fr 1fr;gap:12px}.f .full{grid-column:1/-1}
+label{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+.items{margin:16px 0 6px}
+.irow{display:grid;grid-template-columns:1fr 70px 70px 110px 100px 30px;gap:8px;margin-bottom:8px;align-items:center}
+.irow.h{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.irow .t{text-align:right;font-variant-numeric:tabular-nums;font-weight:700}
+.irow button{background:none;border:0;color:var(--pink);font-size:18px}
+.total{text-align:right;font-size:18px;font-weight:800;margin:10px 0 16px}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.hist{margin-top:18px;font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px}
+.hist div{padding:3px 0}
+.det dl{display:grid;grid-template-columns:130px 1fr;gap:8px 12px;font-size:14px}.det dt{color:var(--muted)}
+.det table{margin-top:14px}.det td,.det th{padding:8px 10px}
+#printArea{display:none}
+@media print{
+ body{background:#fff;color:#000}body>*:not(#printArea){display:none!important}
+ #printArea{display:block;font:12px/1.4 Arial,sans-serif;color:#000;padding:10mm}
+ #printArea h1{text-align:center;font-size:18px;letter-spacing:.1em}
+ #printArea table{width:100%;border-collapse:collapse;margin:8px 0}
+ #printArea th,#printArea td{border:1px solid #000;padding:5px 7px;color:#000;font-size:12px;background:none}
+ #printArea .meta{display:flex;justify-content:space-between;margin:6px 0}
+ #printArea .sig{display:grid;grid-template-columns:1fr 1fr;gap:0;margin-top:0}
+ #printArea .sig div{border:1px solid #000;padding:8px 10px;min-height:90px}
+}
+@media(max-width:760px){.kpis{grid-template-columns:1fr 1fr}.f{grid-template-columns:1fr}.top{padding:14px}main{padding:16px 12px}
+ .irow{grid-template-columns:1fr 56px 56px 80px 26px}.irow .t{display:none}.irow.h .t{display:none}
+ .hide-m{display:none}.bar input[type=search]{width:100%}}
+</style>
+</head>
+<body>
+
+<div class="gate" id="gate"><div><h1>🔒 Admin access</h1><p>Unlock with the admin PIN to manage Purchase Requests.</p>
+  <a class="btn" href="admin.html?next=pr.html">Unlock with PIN</a></div></div>
+
+<div class="top"><a class="back" href="tmo-hub.html">← Dashboard</a><h1>🛒 Purchase Requests</h1><span class="sync" id="sync">Connecting…</span>
+  <button class="btn" onclick="openForm()">＋ New PR</button></div>
+
+<main>
+  <div class="kpis" id="kpis"></div>
+  <div class="bar">
+    <div class="tabs" id="tabs"></div>
+    <input type="search" id="q" placeholder="🔍 Search PR no., purpose, office…" oninput="renderList()">
+  </div>
+  <div class="box"><table><thead><tr><th>PR No.</th><th>Date</th><th>Purpose</th><th class="hide-m">Office</th><th style="text-align:right">Amount</th><th>Status</th></tr></thead>
+  <tbody id="list"></tbody></table></div>
+</main>
+
+<div class="mbg" id="formBg"><div class="modal">
+  <h2><span id="formTitle">New Purchase Request</span><button onclick="closeAll()">✕</button></h2>
+  <div class="f">
+    <div><label>Date</label><input type="date" id="f-date"></div>
+    <div><label>Office / Section</label><input id="f-office" value="Terminal Management Office – Cuyo"></div>
+    <div class="full"><label>Purpose</label><textarea id="f-purpose" rows="2" placeholder="e.g. Office supplies for 1st quarter operations"></textarea></div>
+    <div><label>Requested by</label><input id="f-by" placeholder="Full name"></div>
+    <div><label>Designation</label><input id="f-des" placeholder="e.g. Administrative Aide"></div>
+  </div>
+  <div class="items">
+    <div class="irow h"><span>Item description</span><span>Unit</span><span>Qty</span><span>Unit cost (₱)</span><span class="t">Total</span><span></span></div>
+    <div id="items"></div>
+    <button class="btn sec" type="button" onclick="addItem()">＋ Add item</button>
+  </div>
+  <div class="total">Total: <span id="f-total">₱0.00</span></div>
+  <div class="acts">
+    <button class="btn sec" onclick="saveForm('draft')">Save draft</button>
+    <button class="btn" onclick="saveForm('pending')">Submit for approval</button>
+  </div>
+</div></div>
+
+<div class="mbg" id="detBg"><div class="modal det" id="det"></div></div>
+<div id="printArea"></div>
+
+<script>
+const FIREBASE_CONFIG={apiKey:"AIzaSyA3ix9PAsO3HzCP6eMJiXpDCMaNH4RraVY",authDomain:"biyahe-e4f9f.firebaseapp.com",projectId:"biyahe-e4f9f",appId:"1:422252815402:web:3aa2ad15743a4b71020f53"};
+const LABEL={draft:'Draft',pending:'For approval',approved:'Approved',disapproved:'Disapproved',completed:'Completed'};
+const $=id=>document.getElementById(id);
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const peso=n=>'₱'+(+n||0).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
+const total=r=>(r.items||[]).reduce((s,i)=>s+(+i.qty||0)*(+i.cost||0),0);
+const who=()=>localStorage.getItem('adminName')||'Administrator';
+const today=()=>new Date().toLocaleDateString('en-CA');
+
+if(sessionStorage.getItem('adminUnlocked')!=='1' && !new URLSearchParams(location.search).has('demo')) $('gate').classList.add('show');
+
+/* ---------- storage: Firestore (office/requests) with localStorage fallback ---------- */
+let reqs=[],db=null,filter='all',editing=null,LOCAL='tmo_requests_v1';
+function persist(){
+  if(db) db.collection('office').doc('requests').set({requests:reqs,updated:Date.now()},{merge:true}).catch(e=>alert('Save failed: '+e.message));
+  else localStorage.setItem(LOCAL,JSON.stringify(reqs));
+  renderAll();
+}
+function useLocal(){ db=null; reqs=JSON.parse(localStorage.getItem(LOCAL)||'[]'); $('sync').textContent='💾 Offline mode — saved on this device only'; renderAll(); }
+useLocal();
+const s1=document.createElement('script');s1.src='https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js';
+s1.onerror=()=>{};
+s1.onload=()=>{const s2=document.createElement('script');s2.src='https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js';
+ s2.onload=()=>{firebase.initializeApp(FIREBASE_CONFIG);const d=firebase.firestore();
+  d.collection('office').doc('requests').onSnapshot(snap=>{
+    if(!db && reqs.length && !snap.exists){ db=d; persist(); localStorage.removeItem(LOCAL); } // first sync: push device data up
+    db=d; reqs=snap.exists?(snap.data().requests||[]):[]; $('sync').textContent='⚡ Live · synced'; renderAll();
+  },()=>useLocal());};
+ document.head.appendChild(s2);};
+document.head.appendChild(s1);
+
+/* ---------- list ---------- */
+function nextNo(){const y=new Date().getFullYear(),m=String(new Date().getMonth()+1).padStart(2,'0');
+  const n=reqs.filter(r=>r.no.startsWith(`PR-${y}-${m}`)).length+1;return `PR-${y}-${m}-${String(n).padStart(3,'0')}`;}
+function renderAll(){
+  const c=s=>reqs.filter(r=>r.status===s).length;
+  $('kpis').innerHTML=[['For approval',c('pending'),'--yellow'],['Approved',c('approved'),'--green'],['Drafts',c('draft'),'--blue'],
+    ['Pending amount',peso(reqs.filter(r=>r.status==='pending').reduce((s,r)=>s+total(r),0)),'--orange']]
+    .map(([l,v,col])=>`<div class="kpi" style="--c:var(${col})"><small>${l}</small><b>${v}</b></div>`).join('');
+  $('tabs').innerHTML=[['all','All'],...Object.entries(LABEL)].map(([k,l])=>`<button class="${filter===k?'on':''}" onclick="filter='${k}';renderAll()">${l}${k==='all'?'':' ('+c(k)+')'}</button>`).join('');
+  renderList();
+}
+function renderList(){
+  const q=$('q').value.toLowerCase();
+  const rows=[...reqs].reverse().filter(r=>(filter==='all'||r.status===filter)&&(r.no+r.purpose+r.office).toLowerCase().includes(q));
+  $('list').innerHTML=rows.length?rows.map(r=>`<tr class="row" onclick="openDetail('${r.id}')"><td class="n">${esc(r.no)}</td><td>${r.date}</td>
+    <td>${esc(r.purpose)}</td><td class="hide-m">${esc(r.office)}</td><td class="amt">${peso(total(r))}</td><td><span class="st ${r.status}">${LABEL[r.status]}</span></td></tr>`).join('')
+    :'<tr><td colspan="6" class="empty">No purchase requests yet. Tap “＋ New PR” to create one.</td></tr>';
+}
+
+/* ---------- form ---------- */
+function closeAll(){document.querySelectorAll('.mbg').forEach(m=>m.classList.remove('open'))}
+function addItem(v={}){const d=document.createElement('div');d.className='irow';
+  d.innerHTML=`<input class="i-d" placeholder="Description" value="${esc(v.desc)}"><input class="i-u" placeholder="pc" value="${esc(v.unit)}">
+   <input class="i-q" type="number" min="0" step="any" value="${v.qty??1}"><input class="i-c" type="number" min="0" step="any" value="${v.cost??''}" placeholder="0.00">
+   <span class="t">₱0.00</span><button type="button" title="Remove" onclick="this.parentNode.remove();calc()">✕</button>`;
+  d.addEventListener('input',calc);$('items').appendChild(d);calc();}
+function readItems(){return [...document.querySelectorAll('#items .irow')].map(r=>({desc:r.querySelector('.i-d').value.trim(),unit:r.querySelector('.i-u').value.trim(),
+  qty:+r.querySelector('.i-q').value||0,cost:+r.querySelector('.i-c').value||0})).filter(i=>i.desc);}
+function calc(){let t=0;document.querySelectorAll('#items .irow').forEach(r=>{const v=(+r.querySelector('.i-q').value||0)*(+r.querySelector('.i-c').value||0);t+=v;r.querySelector('.t').textContent=peso(v)});$('f-total').textContent=peso(t)}
+function openForm(id){
+  closeAll();editing=id||null;const r=id?reqs.find(x=>x.id===id):null;
+  $('formTitle').textContent=r?'Edit '+r.no:'New Purchase Request';
+  $('f-date').value=r?.date||today();$('f-office').value=r?.office||'Terminal Management Office – Cuyo';
+  $('f-purpose').value=r?.purpose||'';$('f-by').value=r?.requestedBy||who();$('f-des').value=r?.designation||'';
+  $('items').innerHTML='';(r?.items?.length?r.items:[{}]).forEach(addItem);$('formBg').classList.add('open');
+}
+function saveForm(status){
+  const items=readItems(),purpose=$('f-purpose').value.trim(),by=$('f-by').value.trim();
+  if(!purpose||!by||!items.length) return alert('Please fill in the purpose, requester, and at least one item.');
+  const data={date:$('f-date').value,office:$('f-office').value.trim(),purpose,requestedBy:by,designation:$('f-des').value.trim(),items};
+  if(editing){const r=reqs.find(x=>x.id===editing);Object.assign(r,data);log(r,'Edited');if(status!==r.status){r.status=status;log(r,'Status → '+LABEL[status])}}
+  else{const r={id:'r'+Date.now(),no:nextNo(),status,history:[],...data};log(r,'Created');if(status==='pending')log(r,'Submitted for approval');reqs.push(r)}
+  persist();closeAll();
+}
+const log=(r,a)=>(r.history=r.history||[]).push({at:Date.now(),by:who(),action:a});
+
+/* ---------- detail ---------- */
+function openDetail(id){
+  const r=reqs.find(x=>x.id===id);if(!r)return;
+  const A=[];
+  if(r.status==='draft')A.push(['Submit for approval',"setStatus('"+id+"','pending')",''],['Edit',"openForm('"+id+"')",'sec']);
+  if(r.status==='pending')A.push(['Approve',"setStatus('"+id+"','approved')",'ok'],['Disapprove',"setStatus('"+id+"','disapproved')",'no']);
+  if(r.status==='approved')A.push(['Mark completed',"setStatus('"+id+"','completed')",'']);
+  if(r.status==='disapproved')A.push(['Reopen as draft',"setStatus('"+id+"','draft')",'sec']);
+  A.push(['🖨️ Print',"printPR('"+id+"')",'sec'],['Delete',"delPR('"+id+"')",'sec']);
+  $('det').innerHTML=`<h2><span>${esc(r.no)} <span class="st ${r.status}">${LABEL[r.status]}</span></span><button onclick="closeAll()">✕</button></h2>
+   <dl><dt>Date</dt><dd>${r.date}</dd><dt>Office</dt><dd>${esc(r.office)}</dd><dt>Purpose</dt><dd>${esc(r.purpose)}</dd>
+   <dt>Requested by</dt><dd>${esc(r.requestedBy)}${r.designation?' · '+esc(r.designation):''}</dd>${r.remarks?`<dt>Remarks</dt><dd>${esc(r.remarks)}</dd>`:''}</dl>
+   <table><thead><tr><th>Item</th><th>Unit</th><th>Qty</th><th style="text-align:right">Unit cost</th><th style="text-align:right">Total</th></tr></thead><tbody>
+   ${r.items.map(i=>`<tr><td>${esc(i.desc)}</td><td>${esc(i.unit)}</td><td>${i.qty}</td><td class="amt">${peso(i.cost)}</td><td class="amt">${peso(i.qty*i.cost)}</td></tr>`).join('')}
+   <tr><td colspan="4" style="text-align:right;font-weight:800">Total</td><td class="amt" style="font-weight:800">${peso(total(r))}</td></tr></tbody></table>
+   <div class="acts">${A.map(([l,f,c])=>`<button class="btn ${c}" onclick="${f}">${l}</button>`).join('')}</div>
+   <div class="hist"><b>History</b>${(r.history||[]).map(h=>`<div>${new Date(h.at).toLocaleString('en-PH')} · ${esc(h.by)} · ${esc(h.action)}</div>`).join('')}</div>`;
+  closeAll();$('detBg').classList.add('open');
+}
+function setStatus(id,s){const r=reqs.find(x=>x.id===id);
+  if(s==='disapproved'){const why=prompt('Reason for disapproval (optional):');if(why===null)return;if(why)r.remarks=why}
+  r.status=s;log(r,'Status → '+LABEL[s]);persist();openDetail(id)}
+function delPR(id){if(!confirm('Delete this purchase request? This cannot be undone.'))return;reqs=reqs.filter(x=>x.id!==id);persist();closeAll()}
+
+/* ---------- print ---------- */
+function printPR(id){
+  const r=reqs.find(x=>x.id===id);
+  $('printArea').innerHTML=`<h1>PURCHASE REQUEST</h1>
+   <div class="meta"><span><b>Office/Section:</b> ${esc(r.office)}</span><span><b>PR No.:</b> ${esc(r.no)}</span><span><b>Date:</b> ${r.date}</span></div>
+   <table><thead><tr><th>Item No.</th><th>Unit</th><th>Item Description</th><th>Qty</th><th>Unit Cost</th><th>Total Cost</th></tr></thead><tbody>
+   ${r.items.map((i,n)=>`<tr><td>${n+1}</td><td>${esc(i.unit)}</td><td>${esc(i.desc)}</td><td>${i.qty}</td><td style="text-align:right">${peso(i.cost)}</td><td style="text-align:right">${peso(i.qty*i.cost)}</td></tr>`).join('')}
+   <tr><td colspan="5" style="text-align:right"><b>TOTAL</b></td><td style="text-align:right"><b>${peso(total(r))}</b></td></tr>
+   <tr><td colspan="6"><b>Purpose:</b> ${esc(r.purpose)}</td></tr></tbody></table>
+   <div class="sig"><div><b>Requested by:</b><br><br><br>${esc(r.requestedBy).toUpperCase()}<br>${esc(r.designation)}</div>
+   <div><b>Approved by:</b><br><br><br>______________________________<br>Signature over printed name / Designation</div></div>`;
+  window.print();
+}
+</script>
+</body>
+</html>

@@ -259,6 +259,8 @@ function checkPin(){
   const val = document.getElementById('pinInput').value;
   if (val === ADMIN_PIN){
     sessionStorage.setItem('adminUnlocked', '1');
+    const nx = new URLSearchParams(location.search).get('next');
+    if (nx && /^[a-z0-9-]+\.html$/i.test(nx)){ location.href = nx; return; }
     document.getElementById('gate').style.display = 'none';
     init();
   } else {

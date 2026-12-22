@@ -217,7 +217,7 @@ main{flex:1;min-width:0;padding:28px 32px 60px;max-width:1500px}
 /* ---- Edit this list to add/rename modules. href:null => shown as "Soon". ---- */
 const MODULES = [
   /* group:'daily' => shown under 'Daily office work' */
-  {g:'daily',t:'Purchase Requests',   d:'Prepare, route and track PRs',               i:'🛒', c:'--pink',   href:null},
+  {g:'daily',t:'Purchase Requests',   d:'Prepare, route and track PRs',               i:'🛒', c:'--pink',   href:'pr.html'},
   {g:'daily',t:'Requisition & Issue Slips', d:'RIS for supplies and materials',       i:'📝', c:'--yellow', href:null},
   {g:'daily',t:'Job Orders',          d:'Repair and maintenance requests',            i:'🛠️', c:'--orange', href:null},
   {g:'daily',t:'Travel Orders',       d:'Official travel and trip tickets',           i:'🧳', c:'--teal',   href:null},
@@ -349,7 +349,10 @@ if (new URLSearchParams(location.search).has('demo')){
   const a=document.createElement('script'); a.src='https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js';
   a.onload=()=>{ const b=document.createElement('script'); b.src='https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js';
     b.onload=()=>{ firebase.initializeApp(FIREBASE_CONFIG);
-      firebase.firestore().collection('board').doc('main').onSnapshot(s=>render(s.exists?s.data():{trips:[]}), e=>console.warn(e)); };
+      const fs=firebase.firestore(); let board={trips:[]}, reqList=[];
+      const go=()=>render({...board,requests:reqList});
+      fs.collection('board').doc('main').onSnapshot(s=>{board=s.exists?s.data():{trips:[]};go()}, e=>console.warn(e));
+      fs.collection('office').doc('requests').onSnapshot(s=>{reqList=s.exists?(s.data().requests||[]):[];go()}, e=>console.warn(e)); };
     document.head.appendChild(b); };
   document.head.appendChild(a);
   setInterval(()=>{},60000);
