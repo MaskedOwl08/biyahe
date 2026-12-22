@@ -213,6 +213,7 @@ main{flex:1;min-width:0;padding:28px 32px 60px;max-width:1500px}
   <section class="grid" id="grid"></section>
 </main>
 
+<script src="auth.js"></script>
 <script>
 /* ---- Edit this list to add/rename modules. href:null => shown as "Soon". ---- */
 const MODULES = [
@@ -254,11 +255,11 @@ const card = m => `<a class="card${m.href?'':' disabled'}" style="--c:var(${m.c}
 document.getElementById('gridDaily').innerHTML = daily.map(card).join('');
 document.getElementById('grid').innerHTML = port.map(card).join('');
 
-const name = localStorage.getItem('adminName') || 'Administrator';
+let name = 'Administrator';
 document.getElementById('name').textContent = name;
 document.getElementById('who').textContent = name;
 document.getElementById('avatar').textContent = name.trim()[0].toUpperCase();
-function logout(){ sessionStorage.removeItem('adminUnlocked'); location.href = 'index.html'; }
+function logout(){ TMOAuth.logout(); }
 
 /* ================= DASHBOARD DATA ================= */
 const FIREBASE_CONFIG = {
@@ -347,16 +348,15 @@ if (new URLSearchParams(location.search).has('demo')){
   document.getElementById('demoTag').style.display='inline'; render(demoData());
 } else {
   render({trips:[]});
-  const a=document.createElement('script'); a.src='https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js';
-  a.onload=()=>{ const b=document.createElement('script'); b.src='https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js';
-    b.onload=()=>{ firebase.initializeApp(FIREBASE_CONFIG);
-      const fs=firebase.firestore(); let board={trips:[]}, reqList=[];
-      const go=()=>render({...board,requests:reqList});
-      fs.collection('board').doc('main').onSnapshot(s=>{board=s.exists?s.data():{trips:[]};go()}, e=>console.warn(e));
-      fs.collection('office').doc('requests').onSnapshot(s=>{reqList=s.exists?(s.data().requests||[]):[];go()}, e=>console.warn(e)); };
-    document.head.appendChild(b); };
-  document.head.appendChild(a);
-  setInterval(()=>{},60000);
+  document.querySelector('main').style.visibility='hidden';
+  TMOAuth.session().then(({profile,db})=>{
+    name=profile.name||'Administrator';document.getElementById('name').textContent=name;document.getElementById('who').textContent=name;document.getElementById('avatar').textContent=name.trim()[0].toUpperCase();
+    if(!['admin','staff','viewer'].includes(profile.role)){document.querySelector('main').innerHTML='<section class="welcome"><h1>Waiting for access</h1><p>Your account has no role yet. Please ask your TMO administrator to approve it.</p></section>';document.querySelector('main').style.visibility='visible';return}
+    document.querySelector('main').style.visibility='visible';
+    let board={trips:[]}, reqList=[];const go=()=>render({...board,requests:reqList});
+    db.collection('board').doc('main').onSnapshot(s=>{board=s.exists?s.data():{trips:[]};go()},e=>console.warn(e));
+    db.collection('office').doc('requests').onSnapshot(s=>{reqList=s.exists?(s.data().requests||[]):[];go()},e=>console.warn(e));
+  }).catch(e=>{document.querySelector('main').style.visibility='visible';document.getElementById('todayLine').textContent=e.message});
 }
 loadWeather();
 </script>

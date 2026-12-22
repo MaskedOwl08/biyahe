@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sign in · TMO Cuyo Admin Hub</title><meta name="theme-color" content="#050B2E">
+<style>
+*{box-sizing:border-box;margin:0}
+body{min-height:100vh;display:grid;place-items:center;font-family:-apple-system,"Segoe UI",Roboto,sans-serif;color:#F1F5FF;padding:20px;
+ background:radial-gradient(900px 600px at 10% 0%,#0B1566,transparent 60%),radial-gradient(700px 500px at 100% 100%,#2b2406,transparent 60%),#030727;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+.card{position:relative;z-index:1;width:100%;max-width:490px;background:rgba(10,14,70,.92);border:1px solid rgba(255,255,255,.12);border-radius:26px;padding:42px 42px 30px;text-align:center;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.logo{width:110px;height:110px;margin:0 auto 18px;border-radius:50%;display:grid;place-items:center;font-size:56px;background:radial-gradient(circle,#12809c,#083344);border:3px solid rgba(255,255,255,.25);box-shadow:0 0 40px rgba(34,211,238,.25)}
+h1{font-size:26px}.sub{color:#B7C0E8;margin:6px 0 26px;font-size:15px}
+.in{position:relative;margin-bottom:18px}
+.in input{width:100%;height:58px;border-radius:16px;border:1px solid rgba(255,255,255,.18);background:#050843;color:#fff;font-size:16px;padding:0 18px;font-family:inherit}
+.in input::placeholder{color:#A8B2E0}.in input:focus{outline:2px solid #5B8CFF;outline-offset:1px}
+.in button.show{position:absolute;right:14px;top:50%;transform:translateY(-50%);background:none;border:0;color:#fff;font-weight:700;font-size:13px;cursor:pointer}
+.go{width:100%;height:56px;border:0;border-radius:15px;font-size:18px;font-weight:800;color:#1a1a5e;cursor:pointer;background:linear-gradient(90deg,#FFC857,#FF9F43);margin-top:4px}
+.go:disabled{opacity:.6;cursor:wait}
+.err{min-height:20px;color:#F87171;font-size:13.5px;margin:0 0 10px}
+.foot{margin-top:34px;font-size:12.5px;color:#9AA6D6}
+</style></head><body>
+<canvas id="bg"></canvas>
+<form class="card" id="f" autocomplete="on">
+  <div class="logo">⚓</div>
+  <h1>TMO Cuyo Admin Hub</h1><div class="sub">Sign in to continue</div>
+  <div class="in"><input id="u" name="username" placeholder="Username or email" autocomplete="username" autocapitalize="none" required></div>
+  <div class="in"><input id="p" name="password" type="password" placeholder="Password" autocomplete="current-password" required><button type="button" class="show" id="sh">Show</button></div>
+  <div class="err" id="err" role="alert"></div>
+  <button class="go" id="go" type="submit">Login</button>
+  <div class="foot">Philippine Ports Authority • Terminal Management Office, Cuyo, Palawan</div>
+</form>
+<script src="auth.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const nx=new URLSearchParams(location.search).get('next');
+const dest=/^[a-z0-9-]+\.html$/i.test(nx||'')?nx:'tmo-hub.html';
+$('sh').onclick=()=>{const t=$('p').type==='password';$('p').type=t?'text':'password';$('sh').textContent=t?'Hide':'Show'};
+const MSG={'auth/invalid-credential':'Wrong username or password.','auth/wrong-password':'Wrong username or password.','auth/user-not-found':'Wrong username or password.','auth/invalid-email':'Enter your username or a valid email.','auth/too-many-requests':'Too many attempts. Wait a few minutes and try again.','auth/user-disabled':'This account has been disabled.','auth/network-request-failed':'No internet connection.'};
+$('f').addEventListener('submit',async e=>{e.preventDefault();$('err').textContent='';$('go').disabled=true;$('go').textContent='Signing in…';
+  try{await TMOAuth.login($('u').value,$('p').value);location.href=dest}
+  catch(x){$('err').textContent=MSG[x.code]||x.message||'Could not sign in.';$('go').disabled=false;$('go').textContent='Login'}});
+// already signed in? go straight to the hub
+TMOAuth.init().then(({auth})=>{auth.onAuthStateChanged(u=>{if(u&&!$('go').disabled)location.replace(dest)})}).catch(x=>{$('err').textContent=x.message});
+/* constellation background */
+(()=>{const c=$('bg'),g=c.getContext('2d');let W,H,P=[];const N=70;
+ function size(){W=c.width=innerWidth;H=c.height=innerHeight}size();addEventListener('resize',size);
+ for(let i=0;i<N;i++)P.push({x:Math.random()*innerWidth,y:Math.random()*innerHeight,vx:(Math.random()-.5)*.25,vy:(Math.random()-.5)*.25,r:Math.random()*2+1});
+ (function tick(){g.clearRect(0,0,W,H);for(const p of P){p.x+=p.vx;p.y+=p.vy;if(p.x<0||p.x>W)p.vx*=-1;if(p.y<0||p.y>H)p.vy*=-1}
+  for(let i=0;i<N;i++)for(let j=i+1;j<N;j++){const a=P[i],b=P[j],d=Math.hypot(a.x-b.x,a.y-b.y);if(d<150){g.strokeStyle=`rgba(255,255,255,${.14*(1-d/150)})`;g.beginPath();g.moveTo(a.x,a.y);g.lineTo(b.x,b.y);g.stroke()}}
+  g.fillStyle='rgba(255,255,255,.75)';for(const p of P){g.beginPath();g.arc(p.x,p.y,p.r,0,7);g.fill()}
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)requestAnimationFrame(tick)})();})();
+</script></body></html>
