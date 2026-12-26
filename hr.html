@@ -18,7 +18,7 @@ let lf={}; // leave form state
 /* ---------- Personnel masterlist ---------- */
 function masterlist(el){
   el.innerHTML=`<div class="bar"><div class="grow"><h2>Personnel records</h2><div class="sub">${E().length} employee(s) on file.</div></div>
-   <input type="search" id="eq" placeholder="🔍 Search name or position…" oninput="fillEmps()"><button class="btn" onclick="openEmp()">＋ Add employee</button></div>
+   <input type="search" id="eq" placeholder="🔍 Search name or position…" oninput="fillEmps()"><button class="btn s" onclick="printMaster()">🖨️ Print</button><button class="btn" onclick="openEmp()">＋ Add employee</button></div>
    <div class="box"><table><tr><th>Name</th><th>Position</th><th>Salary</th><th>Status</th><th>Date hired</th><th class="r">VL</th><th class="r">SL</th><th></th></tr><tbody id="eb"></tbody></table></div>`;fillEmps();
 }
 function fillEmps(){const s=($('eq')?.value||'').toLowerCase();const l=E().filter(e=>(fullName(e)+e.position).toLowerCase().includes(s));
@@ -41,7 +41,7 @@ function delEmp(id){if(!confirm('Remove this employee record?'))return;emps.set(
 /* ---------- Leave credits ---------- */
 function credits(el){
   el.innerHTML=`<div class="bar"><div class="grow"><h2>Leave credits</h2><div class="sub">Edit balances directly, or add the monthly earning (1.25 VL + 1.25 SL) for all active employees.</div></div>
-   <button class="btn" onclick="accrue()">＋ Add monthly credits (1.25 / 1.25)</button></div>
+   <button class="btn s" onclick="printCredits()">🖨️ Print</button><button class="btn" onclick="accrue()">＋ Add monthly credits (1.25 / 1.25)</button></div>
    <div class="box"><table><tr><th>Employee</th><th>Position</th><th style="width:140px">Vacation</th><th style="width:140px">Sick</th><th></th></tr>
    ${E().length?E().map(e=>`<tr><td><b>${esc(fullName(e))}</b></td><td>${esc(e.position)}</td><td><input type="number" step="any" id="v-${e.id}" value="${e.vl||0}"></td><td><input type="number" step="any" id="s-${e.id}" value="${e.sl||0}"></td>
    <td><button class="btn sm" onclick="saveCredit('${e.id}')">Save</button></td></tr>`).join(''):'<tr><td colspan="5" class="empty">Add employees first (Personnel Masterlist tab).</td></tr>'}</table></div>`}
@@ -113,6 +113,20 @@ function printForm(x){if(!x)return;
   <td colspan="2"><b>7.B RECOMMENDATION</b><br>${cb(x.status==='approved')}For approval<br>${cb(x.status==='disapproved')}For disapproval due to ______________________<br><br><br><div style="text-align:center">______________________________<br>(Authorized Officer)</div></td></tr>
   <tr><td><b>7.C APPROVED FOR:</b><br>______ days with pay<br>______ days without pay<br>______ others (specify)</td><td colspan="2"><b>7.D DISAPPROVED DUE TO:</b><br>__________________________________<br><br><br><div style="text-align:center">______________________________<br>(Authorized Official)</div></td></tr></table>`)}
 
-TMO.page({mod:'hr',title:'HR Files',tabs:[{id:'masterlist',label:'Personnel Masterlist',render:masterlist},{id:'credits',label:'Leave Credits',render:credits},{id:'apply',label:'Leave Application',render:application}]});
+/* ---------- Print data ---------- */
+const hdr=(t,sub)=>`<h1>${t}</h1><div style="text-align:center">Philippine Ports Authority — Terminal Management Office, Cuyo, Palawan</div><div class="meta"><span>${sub||''}</span><span>Printed ${fmtDate(today())}</span></div>`;
+const sigs=()=>`<div class="sig" style="margin-top:14px"><div><b>Prepared by:</b><br><br><br>______________________________<br>Name / Designation</div><div><b>Noted by:</b><br><br><br>______________________________<br>Name / Designation</div></div>`;
+function printTab(el){el.innerHTML=`<h2>Print data</h2><div class="sub">Reports ready for printing.</div>
+  <div class="row"><div class="k"><small>Personnel masterlist</small><b style="font-size:20px">${E().length} employee(s)</b><i><button class="btn sm" onclick="printMaster()">🖨️ Print</button></i></div>
+  <div class="k"><small>Leave credits</small><b style="font-size:20px">as of today</b><i><button class="btn sm" onclick="printCredits()">🖨️ Print</button></i></div>
+  <div class="k"><small>Leave applications register</small><b style="font-size:20px">${L().length} application(s)</b><i><button class="btn sm" onclick="printLeaveReg()">🖨️ Print</button></i></div></div>`}
+function printMaster(){print(hdr('PERSONNEL MASTERLIST',E().length+' employee(s)')+`<table><tr><th>#</th><th>Name</th><th>Position</th><th>Salary grade / step</th><th>Status</th><th>Date hired</th></tr>
+  ${E().map((e,n)=>`<tr><td>${n+1}</td><td>${esc(fullName(e))}</td><td>${esc(e.position)}</td><td>${esc(e.salary)}</td><td>${esc(e.status)}</td><td>${e.hired||''}</td></tr>`).join('')}</table>`+sigs())}
+function printCredits(){print(hdr('LEAVE CREDITS','As of '+fmtDate(today()))+`<table><tr><th>#</th><th>Name</th><th>Position</th><th class="r">Vacation</th><th class="r">Sick</th><th class="r">Total</th></tr>
+  ${E().filter(e=>e.status==='Active').map((e,n)=>`<tr><td>${n+1}</td><td>${esc(fullName(e))}</td><td>${esc(e.position)}</td><td class="r">${fmt2(e.vl)}</td><td class="r">${fmt2(e.sl)}</td><td class="r">${fmt2(e.vl+e.sl)}</td></tr>`).join('')}</table>`+sigs())}
+function printLeaveReg(){print(hdr('LEAVE APPLICATIONS REGISTER',L().length+' application(s)')+`<table><tr><th>Date filed</th><th>Employee</th><th>Type of leave</th><th>Inclusive dates</th><th class="r">Days</th><th>Status</th></tr>
+  ${L().map(x=>`<tr><td>${x.filed}</td><td>${esc(x.name)}</td><td>${esc(x.type)}</td><td>${esc(x.inc)}</td><td class="r">${x.days}</td><td>${x.status}</td></tr>`).join('')}</table>`+sigs())}
+
+TMO.page({mod:'hr',title:'HR Files',tabs:[{id:'masterlist',label:'Personnel Masterlist',render:masterlist},{id:'credits',label:'Leave Credits',render:credits},{id:'apply',label:'Leave Application',render:application},{id:'print',label:'Print Data',print:true,render:printTab}]});
 TMO.bind(emps,leaves);
 </script></body></html>
