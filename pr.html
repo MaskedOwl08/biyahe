@@ -5,117 +5,232 @@
 <script src="auth.js"></script>
 <script src="shell.js"></script>
 <script>
-const {esc,peso,today,who,uid,store,modal,closeModal,toast,print,kpi}=TMO,$=TMO.$;
+const {esc,peso,today,who,uid,store,modal,closeModal,toast,print,kpi,fmtDate}=TMO,$=TMO.$;
 const LABEL={draft:'Draft',pending:'For approval',approved:'Approved',disapproved:'Disapproved',completed:'Completed'};
-const reqs=store('requests','requests',[]);
+const MODES=['Small Value Procurement','Shopping','Public Bidding','Direct Contracting','Negotiated Procurement','Others'];
+const reqs=store('requests','requests',[]), plan=store('requests','plan',[]);
+const spItems=store('sp','items',[]), budget=store('budget','months',{}), cats=store('budget','categories',[]);
+const R=()=>reqs.get(), P=()=>plan.get();
 const total=r=>(r.items||[]).reduce((s,i)=>s+(+i.qty||0)*(+i.cost||0),0);
 const log=(r,a)=>(r.history=r.history||[]).push({at:Date.now(),by:who(),action:a});
-let filter='all',editing=null,q='';
-
-
-
-const R=()=>reqs.get(), count=s=>R().filter(r=>r.status===s).length;
+const count=s=>R().filter(r=>r.status===s).length;
 const pill=r=>`<span class="st ${r.status}">${LABEL[r.status]}</span>`;
+const YEAR=new Date().getFullYear();
+let filter='all',editing=null,q='',fFrom='',fTo='',fBy='',planYear=YEAR;
+
+/* ---------- helpers ---------- */
+function words(n){n=Math.round((+n||0)*100)/100;const p=Math.floor(n),c=Math.round((n-p)*100);
+  const O=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'],T=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+  const h=x=>{let s='';if(x>=100){s+=O[Math.floor(x/100)]+' Hundred ';x%=100}if(x>=20){s+=T[Math.floor(x/10)]+(x%10?'-'+O[x%10]:'')+' '}else if(x>0)s+=O[x]+' ';return s};
+  const u=[[1e9,'Billion'],[1e6,'Million'],[1e3,'Thousand']];let x=p,s='';for(const [v,n2] of u){if(x>=v){s+=h(Math.floor(x/v))+n2+' ';x%=v}}s+=h(x);
+  s=(s.trim()||'Zero')+' Pesos';return s+(c?` and ${c}/100`:' Only')+(c?' Only':'')}
+const planQty=i=>(+i.q1||0)+(+i.q2||0)+(+i.q3||0)+(+i.q4||0);
+const planCost=i=>planQty(i)*(+i.cost||0);
+const planUsed=(pid,exclude)=>R().filter(r=>r.id!==exclude&&['pending','approved','completed'].includes(r.status)).reduce((s,r)=>s+(r.items||[]).filter(i=>i.planId===pid).reduce((a,i)=>a+(+i.qty||0),0),0);
+function budgetInfo(year,exclude){
+  const rows=Object.entries(budget.get()||{}).filter(([k])=>k.startsWith(year+'-'));
+  const avail=rows.reduce((s,[,r])=>s+(+r.down||0)+(+r.addl||0),0),liq=rows.reduce((s,[,r])=>s+(+r.liq||0),0);
+  const committed=R().filter(r=>r.id!==exclude&&(r.date||'').startsWith(year)&&['pending','approved'].includes(r.status)).reduce((s,r)=>s+total(r),0);
+  return {has:rows.length>0,avail,liq,committed,remaining:avail-liq-committed};
+}
+const linkify=t=>String(t||'').split(/\n+/).map(x=>x.trim()).filter(Boolean).map(x=>/^https?:\/\//i.test(x)?`<a href="${esc(x)}" target="_blank" rel="noopener" style="color:var(--blue)">${esc(x)}</a>`:esc(x)).join('<br>');
+function nextNo(date){const d=date||today(),y=d.slice(0,4),m=d.slice(5,7),p=`PR-${y}-${m}-`;
+  const mx=R().filter(r=>r.no.startsWith(p)).reduce((a,r)=>Math.max(a,+r.no.slice(p.length)||0),0);return p+String(mx+1).padStart(3,'0')}
+
+const head='<tr><th>PR No.</th><th>Date</th><th>Purpose</th><th>Requested by</th><th class="r">Amount</th><th>Status</th></tr>';
 const rowsHtml=list=>list.length?list.map(r=>`<tr class="row2" onclick="openDetail('${r.id}')"><td class="m">${esc(r.no)}</td><td>${r.date}</td><td>${esc(r.purpose)}</td><td>${esc(r.requestedBy)}</td><td class="r">${peso(total(r))}</td><td>${pill(r)}</td></tr>`).join('')
   :'<tr><td colspan="6" class="empty">No purchase requests here yet.</td></tr>';
-const head='<tr><th>PR No.</th><th>Date</th><th>Purpose</th><th>Requested by</th><th class="r">Amount</th><th>Status</th></tr>';
 
+/* ---------- tabs ---------- */
 function overview(el){
-  const ym=today().slice(0,7), yr=today().slice(0,4);
-  const pend=R().filter(r=>r.status==='pending'), apprM=R().filter(r=>r.status==='approved'&&r.date.startsWith(ym));
+  const ym=today().slice(0,7),yr=today().slice(0,4),pend=R().filter(r=>r.status==='pending'),apprM=R().filter(r=>r.status==='approved'&&r.date.startsWith(ym));
+  const b=budgetInfo(yr),pl=P().filter(i=>i.year==yr),plTot=pl.reduce((s,i)=>s+planCost(i),0),plUsed=pl.reduce((s,i)=>s+planUsed(i.id)*(+i.cost||0),0);
   el.innerHTML=`<div class="row">
    ${kpi('For approval',pend.length,'--yellow',peso(pend.reduce((s,r)=>s+total(r),0))+' pending','⏳')}
    ${kpi('Approved this month',apprM.length,'--green',peso(apprM.reduce((s,r)=>s+total(r),0)),'✓')}
    ${kpi('Drafts',count('draft'),'--blue','not yet submitted','✎')}
    ${kpi('Total PRs (this year)',peso(R().filter(r=>r.date.startsWith(yr)).reduce((s,r)=>s+total(r),0)),'--orange',R().filter(r=>r.date.startsWith(yr)).length+' requests','₱')}</div>
-   <h2>Recent purchase requests</h2><div class="sub">Latest activity from the office. Click a row to open it.</div>
-   <div class="box"><table>${head}${rowsHtml([...R()].reverse().slice(0,8))}</table></div>`;
+   <div class="row">
+   ${kpi('Budget left ('+yr+')',b.has?peso(b.remaining):'—',b.has&&b.remaining<0?'--pink':'--teal',b.has?'after liquidation and open PRs':'no budget data entered yet','💰')}
+   ${kpi('Annual plan used ('+yr+')',plTot?Math.round(plUsed/plTot*100)+'%':'—','--purple',plTot?peso(plUsed)+' of '+peso(plTot):'no annual plan yet','📋')}</div>
+   <h2>Recent purchase requests</h2><div class="sub">Latest activity. Click a row to open it.</div><div class="box"><table>${head}${rowsHtml([...R()].reverse().slice(0,8))}</table></div>`;
 }
 function allReq(el){
-  el.innerHTML=`<div class="bar"><div class="pills">${[['all','All'],...Object.entries(LABEL)].map(([k,l])=>`<button class="${filter===k?'on':''}" onclick="filter='${k}';TMO.refresh()">${l}${k==='all'?'':' ('+count(k)+')'}</button>`).join('')}</div>
-   <input type="search" id="q" placeholder="🔍 Search PR no., purpose…" value="${esc(q)}" oninput="q=this.value;fillAll()"></div>
+  const people=[...new Set(R().map(r=>r.requestedBy).filter(Boolean))];
+  el.innerHTML=`<div class="bar"><div class="pills">${[['all','All'],...Object.entries(LABEL)].map(([k,l])=>`<button class="${filter===k?'on':''}" onclick="filter='${k}';TMO.refresh()">${l}${k==='all'?'':' ('+count(k)+')'}</button>`).join('')}</div></div>
+   <div class="bar"><input type="search" placeholder="🔍 Search PR no., purpose…" value="${esc(q)}" oninput="q=this.value;fillAll()">
+   <label style="margin:0">From</label><input type="date" style="width:150px" value="${fFrom}" oninput="fFrom=this.value;fillAll()"><label style="margin:0">To</label><input type="date" style="width:150px" value="${fTo}" oninput="fTo=this.value;fillAll()">
+   <select style="width:190px" onchange="fBy=this.value;fillAll()"><option value="">All requesters</option>${people.map(p=>`<option ${fBy===p?'selected':''}>${esc(p)}</option>`).join('')}</select></div>
    <div class="box"><table>${head}<tbody id="allBody"></tbody></table></div>`;fillAll();
 }
-function fillAll(){const s=q.toLowerCase();$('allBody').innerHTML=rowsHtml([...R()].reverse().filter(r=>(filter==='all'||r.status===filter)&&(r.no+r.purpose+r.office+r.requestedBy).toLowerCase().includes(s)))}
+function fillAll(){const s=q.toLowerCase();$('allBody').innerHTML=rowsHtml([...R()].reverse().filter(r=>(filter==='all'||r.status===filter)&&(!fFrom||r.date>=fFrom)&&(!fTo||r.date<=fTo)&&(!fBy||r.requestedBy===fBy)&&(r.no+r.purpose+r.office+r.requestedBy).toLowerCase().includes(s)))}
 function approvals(el){
   const p=R().filter(r=>r.status==='pending');
-  el.innerHTML=`<h2>Waiting for approval</h2><div class="sub">Review each request, then approve or disapprove.</div>`+(p.length?p.map(r=>`
+  el.innerHTML=`<h2>Waiting for approval</h2><div class="sub">Review each request, then approve or disapprove.</div>`+(p.length?p.map(r=>{const b=budgetInfo((r.date||'').slice(0,4),r.id),over=b.has&&total(r)>b.remaining;return `
    <div class="box"><div class="bar"><b class="grow"><span style="color:var(--yellow)">${esc(r.no)}</span> · ${esc(r.purpose)}</b><b>${peso(total(r))}</b></div>
-   <div class="sub">${esc(r.requestedBy)}${r.designation?' · '+esc(r.designation):''} · ${r.items.length} item(s) · ${r.date}</div>
-   <button class="btn ok sm" onclick="setStatus('${r.id}','approved')">Approve</button> <button class="btn no sm" onclick="setStatus('${r.id}','disapproved')">Disapprove</button>
-   <button class="btn s sm" onclick="openDetail('${r.id}')">View</button></div>`).join(''):'<div class="box empty">✅ Nothing waiting for approval.</div>');
+   <div class="sub">${esc(r.requestedBy)}${r.designation?' · '+esc(r.designation):''} · ${r.items.length} item(s) · ${r.date}${over?' · <span style="color:var(--pink);font-weight:700">⚠ exceeds remaining budget ('+peso(b.remaining)+')</span>':b.has?' · budget left '+peso(b.remaining):''}</div>
+   <button class="btn ok sm" onclick="setStatus('${r.id}','approved')">Approve</button> <button class="btn no sm" onclick="setStatus('${r.id}','disapproved')">Disapprove</button> <button class="btn s sm" onclick="openDetail('${r.id}')">View</button></div>`}).join(''):'<div class="box empty">✅ Nothing waiting for approval.</div>');
 }
 function printTab(el){
-  el.innerHTML=`<h2>Print list of purchase requests</h2><div class="sub">Prints every request with its status and amount.</div>
-   <div class="box"><table>${head}${rowsHtml([...R()].reverse())}</table></div><button class="btn" onclick="printList()">🖨️ Print list</button>`;
+  el.innerHTML=`<h2>Print data</h2><div class="sub">Print the list of purchase requests, or the annual plan.</div>
+   <div class="box"><table>${head}${rowsHtml([...R()].reverse())}</table></div><button class="btn" onclick="printList()">🖨️ Print PR list</button> <button class="btn s" onclick="printPlan()">🖨️ Print annual plan (${planYear})</button>`;
 }
 function printList(){
-  print(`<h1>PURCHASE REQUESTS — TMO CUYO</h1><div class="meta"><span>As of ${TMO.fmtDate(today())}</span><span>${R().length} request(s)</span></div>
+  print(`<h1>PURCHASE REQUESTS — TMO CUYO</h1><div class="meta"><span>As of ${fmtDate(today())}</span><span>${R().length} request(s)</span></div>
    <table><tr><th>PR No.</th><th>Date</th><th>Purpose</th><th>Requested by</th><th class="r">Amount</th><th>Status</th></tr>
    ${R().map(r=>`<tr><td>${esc(r.no)}</td><td>${r.date}</td><td>${esc(r.purpose)}</td><td>${esc(r.requestedBy)}</td><td class="r">${peso(total(r))}</td><td>${LABEL[r.status]}</td></tr>`).join('')}
    <tr><td colspan="4" class="r"><b>Total</b></td><td class="r"><b>${peso(R().reduce((s,r)=>s+total(r),0))}</b></td><td></td></tr></table>`);
 }
 
-/* ---- form ---- */
-function nextNo(){const d=new Date(),p=`PR-${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;return `${p}-${String(R().filter(r=>r.no.startsWith(p)).length+1).padStart(3,'0')}`}
-function openForm(id){
-  editing=id||null;const r=id?R().find(x=>x.id===id):null;
-  modal(`<h3><span>${r?'Edit '+esc(r.no):'New Purchase Request'}</span><button onclick="closeModal()">✕</button></h3>
-   <div class="f c2"><div><label>Date</label><input type="date" id="f-date" value="${r?.date||today()}"></div>
-   <div><label>Office / Section</label><input id="f-office" value="${esc(r?.office||'Terminal Management Office – Cuyo')}"></div>
-   <div class="full"><label>Purpose</label><textarea id="f-purpose" rows="2" placeholder="e.g. Office supplies for 1st quarter">${esc(r?.purpose||'')}</textarea></div>
-   <div><label>Requested by</label><input id="f-by" value="${esc(r?.requestedBy||who())}"></div>
-   <div><label>Designation</label><input id="f-des" value="${esc(r?.designation||'')}" placeholder="e.g. Administrative Aide"></div></div>
-   <label style="margin-top:6px">Items — description · unit · qty · unit cost</label><div id="items"></div>
-   <button class="btn s sm" type="button" onclick="addItem()">＋ Add item</button>
-   <div style="text-align:right;font-size:18px;font-weight:800;margin:12px 0">Total: <span id="f-total">₱0.00</span></div>
-   <div class="acts"><button class="btn s" onclick="saveForm('draft')">Save draft</button><button class="btn" onclick="saveForm('pending')">Submit for approval</button></div>`);
-  (r?.items?.length?r.items:[{}]).forEach(addItem);
+/* ---------- annual plan (PPMP / APP) ---------- */
+function planTab(el){
+  const items=P().filter(i=>i.year==planYear),tot=items.reduce((s,i)=>s+planCost(i),0),used=items.reduce((s,i)=>s+planUsed(i.id)*(+i.cost||0),0);
+  const prev=budgetInfo(String(planYear-1)),opts=[YEAR-1,YEAR,YEAR+1,YEAR+2];
+  el.innerHTML=`<div class="bar"><div class="grow"><h2>Annual plan (PPMP / APP)</h2><div class="sub">List the items and budget you propose to buy for the year. PRs then draw from this plan so you can see what is left.</div></div>
+    <label style="margin:0">Year</label><select style="width:110px" onchange="planYear=+this.value;TMO.refresh()">${opts.map(y=>`<option ${y===planYear?'selected':''}>${y}</option>`).join('')}</select></div>
+   <div class="row">${kpi('Proposed budget',peso(tot),'--blue',items.length+' item(s) for '+planYear,'📋')}${kpi('Procured so far',peso(used),'--green',tot?Math.round(used/tot*100)+'% of plan':'—','✓')}
+   ${kpi('Plan remaining',peso(tot-used),'--orange','not yet requested','₱')}${kpi((planYear-1)+' budget (reference)',prev.has?peso(prev.avail):'—','--purple',prev.has?'downloaded + additional last year':'no data in Budget Monitoring','💰')}</div>
+   <div class="bar"><button class="btn" onclick="openPlanItem()">＋ Add planned item</button><button class="btn s" onclick="suggestPlan()">✨ Suggest from ${planYear-1} purchases</button><button class="btn s" onclick="copyPlan()">⧉ Copy ${planYear} plan to ${planYear+1}</button><span class="grow"></span><button class="btn s" onclick="printPlan()">🖨️ Print</button></div>
+   <div class="box"><table><tr><th>Item</th><th>Unit</th><th class="r">Unit cost</th><th class="r">Q1</th><th class="r">Q2</th><th class="r">Q3</th><th class="r">Q4</th><th class="r">Total qty</th><th class="r">Total cost</th><th class="r">Procured</th><th class="r">Left</th><th></th></tr>
+   ${items.length?items.map(i=>{const u=planUsed(i.id),left=planQty(i)-u;return `<tr><td><b>${esc(i.desc)}</b>${i.account?`<br><small style="color:var(--mu)">${esc(i.account)}${i.mode?' · '+esc(i.mode):''}</small>`:''}</td><td>${esc(i.unit)}</td><td class="r">${peso(i.cost)}</td>
+   <td class="r">${i.q1||0}</td><td class="r">${i.q2||0}</td><td class="r">${i.q3||0}</td><td class="r">${i.q4||0}</td><td class="r"><b>${planQty(i)}</b></td><td class="r">${peso(planCost(i))}</td><td class="r">${u}</td><td class="r" style="color:var(${left<0?'--pink':'--green'})">${left}</td>
+   <td style="white-space:nowrap"><button class="btn s sm" onclick="openPlanItem('${i.id}')">Edit</button> <button class="btn s sm" onclick="delPlanItem('${i.id}')">✕</button></td></tr>`}).join(''):`<tr><td colspan="12" class="empty">No planned items for ${planYear} yet. Add items, or use “Suggest from ${planYear-1} purchases”.</td></tr>`}
+   ${items.length?`<tr><td colspan="8" class="r"><b>Total proposed budget</b></td><td class="r"><b>${peso(tot)}</b></td><td colspan="3"></td></tr>`:''}</table></div>`;
 }
-function addItem(v={}){const d=document.createElement('div');d.className='f';d.style.cssText='grid-template-columns:1fr 70px 70px 110px 100px 24px;gap:8px;margin:8px 0;align-items:center';
-  d.innerHTML=`<input class="i-d" placeholder="Description" value="${esc(v.desc||'')}"><input class="i-u" placeholder="pc" value="${esc(v.unit||'')}">
+function openPlanItem(id){const i=id?P().find(x=>x.id===id):{year:planYear,unit:'pc',mode:'Small Value Procurement'};
+  modal(`<h3><span>${id?'Edit planned item':'Add planned item for '+planYear}</span><button onclick="closeModal()">✕</button></h3>
+  <div class="f c2"><div class="full"><label>Item description *</label><input id="p-d" value="${esc(i.desc||'')}"></div><div><label>Unit</label><input id="p-u" value="${esc(i.unit||'')}"></div><div><label>Estimated unit cost (₱)</label><input type="number" step="any" id="p-c" value="${i.cost??''}"></div></div>
+  <label>Quantity per quarter</label><div class="f"><div><label>Q1 (Jan–Mar)</label><input type="number" id="p-q1" value="${i.q1||0}"></div><div><label>Q2 (Apr–Jun)</label><input type="number" id="p-q2" value="${i.q2||0}"></div><div><label>Q3 (Jul–Sep)</label><input type="number" id="p-q3" value="${i.q3||0}"></div><div><label>Q4 (Oct–Dec)</label><input type="number" id="p-q4" value="${i.q4||0}"></div></div>
+  <div class="f c2"><div><label>Charge to (account / category)</label><input id="p-a" list="catlist" value="${esc(i.account||'')}"><datalist id="catlist">${(cats.get()||[]).map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>
+  <div><label>Mode of procurement</label><select id="p-m">${MODES.map(m=>`<option ${i.mode===m?'selected':''}>${m}</option>`).join('')}</select></div></div>
+  <div class="acts"><button class="btn" onclick="savePlanItem('${id||''}')">Save</button><button class="btn s" onclick="closeModal()">Cancel</button></div>`)}
+function savePlanItem(id){const d={desc:$('p-d').value.trim(),unit:$('p-u').value.trim(),cost:+$('p-c').value||0,q1:+$('p-q1').value||0,q2:+$('p-q2').value||0,q3:+$('p-q3').value||0,q4:+$('p-q4').value||0,account:$('p-a').value.trim(),mode:$('p-m').value};
+  if(!d.desc)return alert('Description is required.');const l=P();if(id)Object.assign(l.find(x=>x.id===id),d);else l.push({id:uid('p'),year:planYear,...d});plan.set(l);closeModal();toast('Saved ✓')}
+function delPlanItem(id){if(planUsed(id)&&!confirm('PRs already use this item. Delete it from the plan anyway?'))return;if(!planUsed(id)&&!confirm('Delete this planned item?'))return;plan.set(P().filter(x=>x.id!==id))}
+function copyPlan(){const src=P().filter(i=>i.year==planYear);if(!src.length)return alert('There are no items in the '+planYear+' plan to copy.');
+  if(P().some(i=>i.year==planYear+1)&&!confirm((planYear+1)+' already has items. Add the copied items anyway?'))return;
+  plan.set([...P(),...src.map(i=>({...i,id:uid('p'),year:planYear+1}))]);planYear++;toast('Copied. Review quantities and costs ✓');location.hash='plan';TMO.refresh()}
+function suggestPlan(){const y=String(planYear-1),have=new Set(P().filter(i=>i.year==planYear).map(i=>(i.desc||'').toLowerCase()));const agg={};
+  R().filter(r=>r.date.startsWith(y)&&['approved','completed'].includes(r.status)).forEach(r=>r.items.forEach(i=>{const k=i.desc.toLowerCase();agg[k]=agg[k]||{desc:i.desc,unit:i.unit,cost:i.cost,qty:0};agg[k].qty+=+i.qty||0;agg[k].cost=i.cost}));
+  const add=Object.values(agg).filter(a=>!have.has(a.desc.toLowerCase()));if(!add.length)return alert('No approved or completed PR items from '+y+' that are missing from the '+planYear+' plan.');
+  if(!confirm(`Add ${add.length} item(s) bought in ${y} to the ${planYear} plan? Quantities are split evenly across the quarters; you can edit them.`))return;
+  plan.set([...P(),...add.map(a=>{const per=Math.ceil(a.qty/4);return {id:uid('p'),year:planYear,desc:a.desc,unit:a.unit,cost:a.cost,q1:per,q2:per,q3:per,q4:per,mode:'Small Value Procurement'}})]);toast('Suggested items added ✓')}
+function printPlan(){const items=P().filter(i=>i.year==planYear),tot=items.reduce((s,i)=>s+planCost(i),0);
+  print(`<h1>ANNUAL PROCUREMENT PLAN / PPMP — FY ${planYear}</h1><div class="meta"><span>Terminal Management Office – Cuyo</span><span>Printed ${fmtDate(today())}</span></div>
+  <table><tr><th>#</th><th>Item description</th><th>Unit</th><th class="r">Unit cost</th><th class="r">Q1</th><th class="r">Q2</th><th class="r">Q3</th><th class="r">Q4</th><th class="r">Total qty</th><th class="r">Total cost</th><th>Mode</th></tr>
+  ${items.map((i,n)=>`<tr><td>${n+1}</td><td>${esc(i.desc)}</td><td>${esc(i.unit)}</td><td class="r">${peso(i.cost)}</td><td class="r">${i.q1||0}</td><td class="r">${i.q2||0}</td><td class="r">${i.q3||0}</td><td class="r">${i.q4||0}</td><td class="r">${planQty(i)}</td><td class="r">${peso(planCost(i))}</td><td>${esc(i.mode||'')}</td></tr>`).join('')}
+  <tr><td colspan="9" class="r"><b>TOTAL PROPOSED BUDGET</b></td><td class="r"><b>${peso(tot)}</b></td><td></td></tr></table>
+  <div class="sig"><div><b>Prepared by:</b><br><br><br>______________________________<br>Name / Designation</div><div><b>Approved by:</b><br><br><br>______________________________<br>Name / Designation</div></div>`)}
+
+/* ---------- PR form ---------- */
+function openForm(id,dupOf){
+  const src=id?R().find(x=>x.id===id):dupOf?R().find(x=>x.id===dupOf):null,r=id?src:null;editing=id||null;
+  const v=k=>esc(src?.[k]??'');
+  modal(`<h3><span>${r?'Edit '+esc(r.no):dupOf?'Duplicate of '+esc(src.no):'New Purchase Request'}</span><button onclick="closeModal()">✕</button></h3>
+   <div class="f c2"><div><label>Date</label><input type="date" id="f-date" value="${r?.date||today()}"></div><div><label>Office / Section</label><input id="f-office" value="${esc(src?.office||'Terminal Management Office – Cuyo')}"></div>
+   <div><label>Fund cluster</label><input id="f-fund" value="${v('fund')}" placeholder="e.g. 01"></div><div><label>Responsibility center code</label><input id="f-rcc" value="${v('rcc')}"></div>
+   <div><label>Charge to (account / category)</label><input id="f-acct" list="catlist2" value="${v('account')}"><datalist id="catlist2">${(cats.get()||[]).map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div><div><label>Delivery place</label><input id="f-place" value="${esc(src?.place||'TMO Cuyo, Palawan')}"></div>
+   <div><label>Delivery date / period</label><input id="f-ddate" value="${v('ddate')}" placeholder="e.g. within 7 days"></div><div></div>
+   <div class="full"><label>Purpose</label><textarea id="f-purpose" rows="2" placeholder="e.g. Office supplies for 1st quarter operations">${v('purpose')}</textarea></div>
+   <div><label>Requested by</label><input id="f-by" value="${esc(src?.requestedBy||who())}"></div><div><label>Designation</label><input id="f-des" value="${v('designation')}"></div>
+   <div class="full"><label>Approving officer (printed name &amp; designation)</label><input id="f-appr" value="${v('approver')}" placeholder="e.g. Juan Dela Cruz, Terminal Manager"></div></div>
+   <label style="margin-top:6px">Items</label>
+   <div class="bar" style="margin-bottom:8px"><select id="pick" style="flex:1;min-width:220px">${pickerOptions()}</select><button class="btn s sm" type="button" onclick="addPicked()">＋ Add selected</button><button class="btn s sm" type="button" onclick="addItem()">＋ Blank item</button></div>
+   <div style="overflow-x:auto"><div style="min-width:640px"><div class="f" style="grid-template-columns:78px 1fr 58px 62px 100px 100px 24px;gap:8px;margin-bottom:4px"><label>Stock no.</label><label>Description</label><label>Unit</label><label>Qty</label><label>Unit cost</label><label style="text-align:right">Total</label><span></span></div><div id="items"></div></div></div>
+   <div style="text-align:right;font-size:18px;font-weight:800;margin:12px 0 2px">Total: <span id="f-total">₱0.00</span></div><div id="f-words" class="sub" style="text-align:right;margin:0 0 8px"></div>
+   <div id="bchk"></div>
+   <div class="f c2" style="margin-top:10px"><div class="full"><label>Attachments / quotations (one link per line)</label><textarea id="f-links" rows="2" placeholder="https://drive.google.com/…">${v('links')}</textarea></div></div>
+   <div class="acts"><button class="btn s" onclick="saveForm('draft')">${r&&r.status==='pending'?'Save as draft':'Save draft'}</button><button class="btn" onclick="saveForm('pending')">${r&&r.status==='pending'?'Save changes':'Submit for approval'}</button></div>`);
+  (src?.items?.length?src.items:[{}]).forEach(i=>addItem(i));calc();
+}
+function pickerOptions(){
+  const yr=($('f-date')?.value||today()).slice(0,4),pl=P().filter(i=>i.year==yr),sp=spItems.get()||[];
+  const seen=new Map();R().forEach(r=>r.items.forEach(i=>seen.set(i.desc.toLowerCase(),{desc:i.desc,unit:i.unit,cost:i.cost,stockNo:i.stockNo})));
+  return `<option value="">— Pick an item to add —</option>
+   <optgroup label="Annual plan ${yr}">${pl.length?pl.map(i=>`<option value="plan:${i.id}">${esc(i.desc)} — ${peso(i.cost)} · ${planQty(i)-planUsed(i.id,editing)} left in plan</option>`).join(''):'<option disabled>(no plan items for this year)</option>'}</optgroup>
+   <optgroup label="Supply & Property">${sp.length?sp.map(i=>`<option value="sp:${i.id}">${esc(i.desc)} — ${peso(i.value)}</option>`).join(''):'<option disabled>(no items on property cards)</option>'}</optgroup>
+   <optgroup label="Previously requested">${[...seen.values()].length?[...seen.entries()].map(([k,i])=>`<option value="past:${esc(k)}">${esc(i.desc)} — ${peso(i.cost)}</option>`).join(''):'<option disabled>(none yet)</option>'}</optgroup>`}
+function addPicked(){const v=$('pick').value;if(!v)return;const [t,k]=[v.split(':')[0],v.slice(v.indexOf(':')+1)];let it=null;
+  if(t==='plan'){const p=P().find(x=>x.id===k);if(p)it={desc:p.desc,unit:p.unit,cost:p.cost,planId:p.id,qty:Math.max(1,Math.min(planQty(p)-planUsed(p.id,editing),1))}}
+  else if(t==='sp'){const s=spItems.get().find(x=>x.id===k);if(s)it={desc:s.desc,unit:s.unit,cost:s.value,stockNo:s.propNo,spId:s.id,qty:1}}
+  else{R().forEach(r=>r.items.forEach(i=>{if(i.desc.toLowerCase()===k)it={desc:i.desc,unit:i.unit,cost:i.cost,stockNo:i.stockNo,planId:i.planId,qty:1}}))}
+  if(!it)return;const rows=document.querySelectorAll('#items>.f');const last=rows[rows.length-1];if(last&&!last.querySelector('.i-d').value.trim())last.remove();addItem(it);$('pick').value=''}
+function addItem(v={}){const d=document.createElement('div');d.className='f';d.style.cssText='grid-template-columns:78px 1fr 58px 62px 100px 100px 24px;gap:8px;margin:6px 0;align-items:center';
+  d.dataset.plan=v.planId||'';d.dataset.sp=v.spId||'';
+  d.innerHTML=`<input class="i-s" value="${esc(v.stockNo||'')}" placeholder="—"><input class="i-d" placeholder="Description" value="${esc(v.desc||'')}"><input class="i-u" placeholder="pc" value="${esc(v.unit||'')}">
    <input class="i-q" type="number" min="0" step="any" value="${v.qty??1}"><input class="i-c" type="number" min="0" step="any" value="${v.cost??''}" placeholder="0.00">
    <b class="t" style="text-align:right">₱0.00</b><button type="button" style="background:none;border:0;color:var(--pink);font-size:18px" onclick="this.parentNode.remove();calc()">✕</button>`;
   d.addEventListener('input',calc);$('items').appendChild(d);calc()}
-function readItems(){return [...document.querySelectorAll('#items>.f')].map(r=>({desc:r.querySelector('.i-d').value.trim(),unit:r.querySelector('.i-u').value.trim(),qty:+r.querySelector('.i-q').value||0,cost:+r.querySelector('.i-c').value||0})).filter(i=>i.desc)}
-function calc(){let t=0;document.querySelectorAll('#items>.f').forEach(r=>{const v=(+r.querySelector('.i-q').value||0)*(+r.querySelector('.i-c').value||0);t+=v;r.querySelector('.t').textContent=peso(v)});$('f-total').textContent=peso(t)}
+function readItems(){return [...document.querySelectorAll('#items>.f')].map(r=>({stockNo:r.querySelector('.i-s').value.trim(),desc:r.querySelector('.i-d').value.trim(),unit:r.querySelector('.i-u').value.trim(),qty:+r.querySelector('.i-q').value||0,cost:+r.querySelector('.i-c').value||0,planId:r.dataset.plan||undefined,spId:r.dataset.sp||undefined})).filter(i=>i.desc)}
+function calc(){let t=0;document.querySelectorAll('#items>.f').forEach(r=>{const v=(+r.querySelector('.i-q').value||0)*(+r.querySelector('.i-c').value||0);t+=v;r.querySelector('.t').textContent=peso(v)});
+  if(!$('f-total'))return;$('f-total').textContent=peso(t);$('f-words').textContent=t?words(t):'';
+  const yr=($('f-date').value||today()).slice(0,4),b=budgetInfo(yr,editing),warn=[];
+  if(!b.has)warn.push(['ℹ️',`No ${yr} budget entered in Budget Monitoring, so the budget check is skipped.`,'--mu']);
+  else if(t>b.remaining)warn.push(['⚠️',`This PR (${peso(t)}) is more than the remaining ${yr} budget of ${peso(b.remaining)}.`,'--pink']);
+  else warn.push(['✅',`Within budget. ${peso(b.remaining)} remaining for ${yr}; ${peso(b.remaining-t)} after this PR.`,'--green']);
+  const over=[];document.querySelectorAll('#items>.f').forEach(r=>{const pid=r.dataset.plan;if(!pid)return;const p=P().find(x=>x.id===pid);if(!p)return;
+    const mine=[...document.querySelectorAll('#items>.f')].filter(x=>x.dataset.plan===pid).reduce((s,x)=>s+(+x.querySelector('.i-q').value||0),0);if(mine>planQty(p)-planUsed(pid,editing)&&!over.includes(p.desc))over.push(p.desc)});
+  if(over.length)warn.push(['⚠️',`More than the annual plan allows: ${over.map(esc).join(', ')}.`,'--yellow']);
+  $('bchk').innerHTML=warn.map(([i,m,c])=>`<div class="sub" style="color:var(${c});font-weight:600;margin:4px 0">${i} ${m}</div>`).join('')}
 function saveForm(status){
   const items=readItems(),purpose=$('f-purpose').value.trim(),by=$('f-by').value.trim();
   if(!purpose||!by||!items.length)return alert('Please fill in the purpose, requester, and at least one item.');
-  const data={date:$('f-date').value,office:$('f-office').value.trim(),purpose,requestedBy:by,designation:$('f-des').value.trim(),items},list=R();
-  if(editing){const r=list.find(x=>x.id===editing);Object.assign(r,data);log(r,'Edited');if(status!==r.status){r.status=status;log(r,'Status → '+LABEL[status])}}
-  else{const r={id:uid('r'),no:nextNo(),status,history:[],...data};log(r,'Created');if(status==='pending')log(r,'Submitted for approval');list.push(r)}
-  reqs.set(list);closeModal();toast('Saved ✓');
-}
-/* ---- detail / status ---- */
+  const data={date:$('f-date').value,office:$('f-office').value.trim(),fund:$('f-fund').value.trim(),rcc:$('f-rcc').value.trim(),account:$('f-acct').value.trim(),place:$('f-place').value.trim(),ddate:$('f-ddate').value.trim(),purpose,requestedBy:by,designation:$('f-des').value.trim(),approver:$('f-appr').value.trim(),links:$('f-links').value.trim(),items};
+  const tot=items.reduce((s,i)=>s+i.qty*i.cost,0),b=budgetInfo(data.date.slice(0,4),editing);
+  if(status==='pending'){
+    if(b.has&&tot>b.remaining&&!confirm(`This PR (${peso(tot)}) is more than the remaining budget (${peso(b.remaining)}). Submit anyway?`))return;
+    const over=items.filter(i=>i.planId).filter((i,n,a)=>{const p=P().find(x=>x.id===i.planId);return p&&a.filter(z=>z.planId===i.planId).reduce((s,z)=>s+z.qty,0)>planQty(p)-planUsed(i.planId,editing)&&a.findIndex(z=>z.planId===i.planId)===n});
+    if(over.length&&!confirm('Some quantities are more than the annual plan allows ('+over.map(i=>i.desc).join(', ')+'). Submit anyway?'))return}
+  const list=R();
+  if(editing){const r=list.find(x=>x.id===editing);Object.assign(r,data);log(r,r.status==='pending'?'Edited while awaiting approval':'Edited');if(status!==r.status){r.status=status;log(r,'Status → '+LABEL[status])}}
+  else{const r={id:uid('r'),no:nextNo(data.date),status,history:[],...data};log(r,dupFrom?'Duplicated from '+dupFrom:'Created');dupFrom=null;if(status==='pending')log(r,'Submitted for approval');list.push(r)}
+  reqs.set(list);closeModal();toast('Saved ✓')}
+let dupFrom=null;
+function dupPR(id){const s=R().find(x=>x.id===id);dupFrom=s.no;openForm(null,id);$('f-date').value=today();calc()}
+
+/* ---------- detail ---------- */
+function stepper(r){const steps=['draft','pending','approved','completed'],bad=r.status==='disapproved',idx=steps.indexOf(r.status);
+  return `<div class="bar" style="gap:6px;margin:4px 0 14px">${(bad?['draft','pending','disapproved']:steps).map((s,i)=>{const on=bad?(s==='disapproved'||i<2):i<=idx,cur=s===r.status;
+   return `<span class="st ${on?(bad&&s==='disapproved'?'disapproved':s):'draft'}" style="${cur?'outline:2px solid currentColor;outline-offset:2px':on?'':'opacity:.45'}">${LABEL[s]}</span>${i<(bad?2:3)?'<span style="color:var(--mu)">→</span>':''}`}).join('')}</div>`}
 function openDetail(id){
   const r=R().find(x=>x.id===id);if(!r)return;const A=[];
   if(r.status==='draft')A.push(['Submit for approval',`setStatus('${id}','pending')`,''],['Edit',`openForm('${id}')`,'s']);
-  if(r.status==='pending')A.push(['Approve',`setStatus('${id}','approved')`,'ok'],['Disapprove',`setStatus('${id}','disapproved')`,'no']);
+  if(r.status==='pending')A.push(['Approve',`setStatus('${id}','approved')`,'ok'],['Disapprove',`setStatus('${id}','disapproved')`,'no'],['Edit',`openForm('${id}')`,'s']);
   if(r.status==='approved')A.push(['Mark completed',`setStatus('${id}','completed')`,'']);
   if(r.status==='disapproved')A.push(['Reopen as draft',`setStatus('${id}','draft')`,'s']);
-  A.push(['🖨️ Print',`printPR('${id}')`,'s'],['Delete',`delPR('${id}')`,'s']);
-  modal(`<h3><span>${esc(r.no)} ${pill(r)}</span><button onclick="closeModal()">✕</button></h3>
-   <div style="display:grid;grid-template-columns:120px 1fr;gap:6px 12px;font-size:14px"><span style="color:var(--mu)">Date</span><span>${r.date}</span><span style="color:var(--mu)">Office</span><span>${esc(r.office)}</span>
-   <span style="color:var(--mu)">Purpose</span><span>${esc(r.purpose)}</span><span style="color:var(--mu)">Requested by</span><span>${esc(r.requestedBy)}${r.designation?' · '+esc(r.designation):''}</span>${r.remarks?`<span style="color:var(--mu)">Remarks</span><span>${esc(r.remarks)}</span>`:''}</div>
-   <table style="margin-top:12px"><tr><th>Item</th><th>Unit</th><th>Qty</th><th class="r">Unit cost</th><th class="r">Total</th></tr>
-   ${r.items.map(i=>`<tr><td>${esc(i.desc)}</td><td>${esc(i.unit)}</td><td>${i.qty}</td><td class="r">${peso(i.cost)}</td><td class="r">${peso(i.qty*i.cost)}</td></tr>`).join('')}
-   <tr><td colspan="4" class="r"><b>Total</b></td><td class="r"><b>${peso(total(r))}</b></td></tr></table>
+  A.push(['🖨️ Print',`printPR('${id}')`,'s'],['⧉ Duplicate',`dupPR('${id}')`,'s'],['Delete',`delPR('${id}')`,'s']);
+  const row=(k,v)=>v?`<span style="color:var(--mu)">${k}</span><span>${v}</span>`:'';
+  modal(`<h3><span>${esc(r.no)} ${pill(r)}</span><button onclick="closeModal()">✕</button></h3>${stepper(r)}
+   <div style="display:grid;grid-template-columns:150px 1fr;gap:6px 12px;font-size:14px">${row('Date',r.date)}${row('Office',esc(r.office))}${row('Fund cluster',esc(r.fund))}${row('Resp. center code',esc(r.rcc))}${row('Charge to',esc(r.account))}${row('Delivery',esc([r.place,r.ddate].filter(Boolean).join(' · ')))}
+   ${row('Purpose',esc(r.purpose))}${row('Requested by',esc(r.requestedBy)+(r.designation?' · '+esc(r.designation):''))}${row('Approving officer',esc(r.approver))}${row('Remarks',esc(r.remarks))}${row('Attachments',linkify(r.links))}</div>
+   <div style="overflow-x:auto"><table style="margin-top:12px"><tr><th>Stock no.</th><th>Item</th><th>Unit</th><th>Qty</th><th class="r">Unit cost</th><th class="r">Total</th></tr>
+   ${r.items.map(i=>`<tr><td>${esc(i.stockNo||'')}</td><td>${esc(i.desc)}${i.planId?' <span class="st b" style="font-size:9px">plan</span>':''}</td><td>${esc(i.unit)}</td><td>${i.qty}</td><td class="r">${peso(i.cost)}</td><td class="r">${peso(i.qty*i.cost)}</td></tr>`).join('')}
+   <tr><td colspan="5" class="r"><b>Total</b></td><td class="r"><b>${peso(total(r))}</b></td></tr></table></div><div class="sub" style="margin-top:6px">${esc(words(total(r)))}</div>
    <div class="acts">${A.map(([l,f,c])=>`<button class="btn ${c}" onclick="${f}">${l}</button>`).join('')}</div>
-   <div class="hist"><b>History</b>${(r.history||[]).map(h=>`<div>${new Date(h.at).toLocaleString('en-PH')} · ${esc(h.by)} · ${esc(h.action)}</div>`).join('')}</div>`);
+   <div class="hist"><b>History</b>${[...(r.history||[])].reverse().map(h=>`<div>${new Date(h.at).toLocaleString('en-PH')} · ${esc(h.by)} · ${esc(h.action)}</div>`).join('')}</div>`);
 }
 function setStatus(id,s){const list=R(),r=list.find(x=>x.id===id);
   if(s==='disapproved'){const why=prompt('Reason for disapproval (optional):');if(why===null)return;if(why)r.remarks=why}
+  if(s==='approved'){const b=budgetInfo((r.date||'').slice(0,4),r.id);if(b.has&&total(r)>b.remaining&&!confirm(`This PR (${peso(total(r))}) is more than the remaining budget (${peso(b.remaining)}). Approve anyway?`))return}
   r.status=s;log(r,'Status → '+LABEL[s]);reqs.set(list);if($('mbg').classList.contains('open'))openDetail(id)}
 function delPR(id){if(!confirm('Delete this purchase request? This cannot be undone.'))return;reqs.set(R().filter(x=>x.id!==id));closeModal()}
-function printPR(id){const r=R().find(x=>x.id===id);
-  print(`<h1>PURCHASE REQUEST</h1><div class="meta"><span><b>Office/Section:</b> ${esc(r.office)}</span><span><b>PR No.:</b> ${esc(r.no)}</span><span><b>Date:</b> ${r.date}</span></div>
-  <table><tr><th>Item No.</th><th>Unit</th><th>Item Description</th><th>Qty</th><th class="r">Unit Cost</th><th class="r">Total Cost</th></tr>
-  ${r.items.map((i,n)=>`<tr><td>${n+1}</td><td>${esc(i.unit)}</td><td>${esc(i.desc)}</td><td>${i.qty}</td><td class="r">${peso(i.cost)}</td><td class="r">${peso(i.qty*i.cost)}</td></tr>`).join('')}
-  <tr><td colspan="5" class="r"><b>TOTAL</b></td><td class="r"><b>${peso(total(r))}</b></td></tr><tr><td colspan="6"><b>Purpose:</b> ${esc(r.purpose)}</td></tr></table>
-  <div class="sig"><div><b>Requested by:</b><br><br><br>${esc(r.requestedBy).toUpperCase()}<br>${esc(r.designation)}</div><div><b>Approved by:</b><br><br><br>______________________________<br>Signature over printed name / Designation</div></div>`)}
+function printPR(id){const r=R().find(x=>x.id===id),n=Math.max(r.items.length,8);
+  print(`<h1>PURCHASE REQUEST</h1><div style="text-align:center;margin-top:-2px">Philippine Ports Authority — Terminal Management Office, Cuyo, Palawan</div>
+  <table style="margin-top:8px"><tr><td style="width:50%"><b>Office/Section:</b> ${esc(r.office)}<br><b>Fund Cluster:</b> ${esc(r.fund||'')}</td><td><b>PR No.:</b> ${esc(r.no)} &nbsp;&nbsp; <b>Date:</b> ${fmtDate(r.date)}<br><b>Responsibility Center Code:</b> ${esc(r.rcc||'')}</td></tr></table>
+  <table><tr><th>Stock/Property No.</th><th>Unit</th><th>Item Description</th><th>Quantity</th><th class="r">Unit Cost</th><th class="r">Total Cost</th></tr>
+  ${r.items.map(i=>`<tr><td>${esc(i.stockNo||'')}</td><td>${esc(i.unit)}</td><td>${esc(i.desc)}</td><td>${i.qty}</td><td class="r">${peso(i.cost)}</td><td class="r">${peso(i.qty*i.cost)}</td></tr>`).join('')}
+  ${[...Array(n-r.items.length)].map(()=>'<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>').join('')}
+  <tr><td colspan="5" class="r"><b>TOTAL</b></td><td class="r"><b>${peso(total(r))}</b></td></tr>
+  <tr><td colspan="6"><b>Amount in words:</b> ${esc(words(total(r)))}</td></tr>
+  <tr><td colspan="6"><b>Purpose:</b> ${esc(r.purpose)}</td></tr>
+  <tr><td colspan="6"><b>Charge to:</b> ${esc(r.account||'')} &nbsp;&nbsp; <b>Delivery:</b> ${esc([r.place,r.ddate].filter(Boolean).join(' · '))}</td></tr></table>
+  <table><tr><th style="width:18%"></th><th>Requested by:</th><th>Cash Availability:</th><th>Approved by:</th></tr>
+  <tr><td>Signature</td><td style="height:48px"></td><td></td><td></td></tr>
+  <tr><td>Printed Name</td><td>${esc((r.requestedBy||'').toUpperCase())}</td><td></td><td>${esc((r.approver||'').split(',')[0].toUpperCase())}</td></tr>
+  <tr><td>Designation</td><td>${esc(r.designation||'')}</td><td></td><td>${esc((r.approver||'').split(',').slice(1).join(',').trim())}</td></tr></table>`)}
+
 TMO.page({mod:'pr',title:'Purchase Requests',actions:'<button class="btn" onclick="openForm()">＋ New PR</button>',tabs:[
- {id:'overview',label:'Overview',render:overview},{id:'all',label:'All Requests',render:allReq},
+ {id:'overview',label:'Overview',render:overview},{id:'plan',label:'Annual Plan',render:planTab},{id:'all',label:'All Requests',render:allReq},
  {id:'approvals',label:'Approvals',render:approvals},{id:'print',label:'Print Data',print:true,render:printTab}]});
-TMO.bind(reqs);
+TMO.bind(reqs,plan,spItems,budget,cats);
 </script></body></html>
