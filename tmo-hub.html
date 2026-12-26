@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TMO Cuyo Admin Hub</title>
+<meta name="theme-color" content="#050B2E">
+<style>
+:root{
+  --bg:#050B2E; --panel:#0C1240; --panel2:#101850; --line:rgba(255,255,255,.08);
+  --text:#F1F5FF; --muted:#8E9AC9; --active:#3B4EF0;
+  --blue:#5B8CFF; --green:#2DD4A7; --pink:#F0568F; --yellow:#FBBF24;
+  --purple:#A78BFA; --teal:#2DD4D4; --orange:#FB923C; --cyan:#22D3EE;
+}
+*{box-sizing:border-box;margin:0}
+body{
+  font-family:-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--text); min-height:100vh;
+  background:radial-gradient(1200px 700px at 80% -10%, #0D1666 0%, transparent 60%), var(--bg);
+  display:flex;
+}
+a{color:inherit;text-decoration:none}
+
+/* ---------- sidebar ---------- */
+aside{
+  width:300px; flex:0 0 300px; height:100vh; position:sticky; top:0;
+  background:rgba(6,10,44,.85); border-right:1px solid var(--line);
+  display:flex; flex-direction:column; overflow-y:auto;
+}
+.brand{display:flex;gap:12px;align-items:center;padding:22px 22px 14px}
+.logo{
+  width:50px;height:50px;border-radius:50%;display:grid;place-items:center;font-size:26px;
+  background:linear-gradient(135deg,#0E7490,#083344);border:2px solid rgba(255,255,255,.25);
+}
+.brand b{display:block;font-size:17px}
+.brand small{color:var(--muted);font-size:12.5px}
+nav{padding:6px 14px;flex:1}
+.sec{font-size:11px;letter-spacing:.14em;color:#6E7AAE;padding:16px 10px 6px;text-transform:uppercase}
+nav a{
+  display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;
+  font-weight:600;font-size:14px;color:#DDE3FF;margin-bottom:2px;transition:background .15s;
+}
+nav a:hover{background:rgba(255,255,255,.06)}
+nav a.on{background:var(--active);box-shadow:0 8px 24px rgba(59,78,240,.45);color:#fff}
+nav a .ic{width:24px;text-align:center;font-size:18px}
+nav a .soon{margin-left:auto;flex:0 0 auto;font-size:10px;letter-spacing:.08em;color:var(--muted);
+  border:1px solid var(--line);padding:2px 7px;border-radius:99px}
+.me{
+  display:flex;align-items:center;gap:12px;padding:16px 18px;border-top:1px solid var(--line);
+}
+.avatar{width:50px;height:50px;border-radius:50%;display:grid;place-items:center;
+  background:linear-gradient(135deg,#FFB454,#F0568F);font-weight:800;color:#1b1030;font-size:18px}
+.me .who{min-width:0;flex:1}
+.me .who b{display:block;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.me .who small{display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.me button{
+  width:44px;height:44px;border-radius:12px;border:0;cursor:pointer;
+  background:var(--panel2);color:#fff;font-size:18px;
+}
+
+/* ---------- main ---------- */
+main{flex:1;min-width:0;padding:28px 32px 60px;max-width:1500px}
+.welcome{
+  background:linear-gradient(135deg,rgba(255,255,255,.04),rgba(255,255,255,.015));
+  border:1px solid var(--line);border-left:5px solid var(--yellow);
+  border-radius:22px;padding:28px 34px;margin-bottom:26px;
+}
+.welcome h1{font-size:28px;letter-spacing:-.01em}
+.welcome p{color:#B7C0E8;margin-top:6px;font-size:16px}
+.stats{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.chip{font-size:12.5px;font-weight:700;padding:6px 12px;border-radius:99px;background:rgba(255,255,255,.06);
+  border:1px solid var(--line);color:#CFD7FF}
+.chip i{font-style:normal;color:var(--yellow)}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:18px}
+.card{
+  --c:var(--blue);
+  position:relative;display:flex;gap:16px;align-items:flex-start;
+  background:linear-gradient(160deg,var(--panel2),var(--panel));
+  border:1px solid var(--line);border-left:5px solid var(--c);
+  border-radius:20px;padding:22px 22px;min-height:112px;
+  transition:transform .15s, box-shadow .15s, border-color .15s;
+}
+.card:hover{transform:translateY(-3px);box-shadow:0 14px 34px rgba(0,0,0,.45);border-color:var(--c)}
+.card .ico{
+  flex:0 0 52px;height:52px;border-radius:14px;display:grid;place-items:center;font-size:25px;
+  background:color-mix(in srgb,var(--c) 18%, #0A0F3A);
+}
+.card h3{font-size:17px;line-height:1.25}
+.card p{color:var(--muted);font-size:14px;margin-top:6px;line-height:1.45}
+.card.disabled{opacity:.55;pointer-events:none}
+.badge{position:absolute;top:12px;right:14px;font-size:10px;letter-spacing:.08em;font-weight:800;
+  color:var(--muted);border:1px solid var(--line);padding:2px 8px;border-radius:99px}
+
+
+/* ---------- dashboard ---------- */
+.adv{display:none;margin-bottom:20px;padding:16px 20px;border-radius:16px;background:rgba(251,191,36,.1);
+  border:1px solid rgba(251,191,36,.4);color:#FDE68A;font-size:14.5px;line-height:1.5}
+.adv b{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;margin-bottom:4px;color:var(--yellow)}
+.kpis{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:14px;margin-bottom:20px}
+.kpi{--c:var(--blue);background:linear-gradient(160deg,var(--panel2),var(--panel));border:1px solid var(--line);
+  border-top:3px solid var(--c);border-radius:18px;padding:16px 18px}
+.kpi small{display:block;color:var(--muted);font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+.kpi b{display:block;font-size:34px;margin-top:6px;letter-spacing:-.02em}
+.kpi span{font-size:12px;color:var(--muted)}
+.cols{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:18px;margin-bottom:26px}
+.box{background:linear-gradient(160deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:20px;padding:20px 22px}
+.box h2{font-size:15px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center}
+.box h2 a{font-size:12px;color:var(--blue);font-weight:600}
+.dep{display:grid;grid-template-columns:70px 1fr auto;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}
+.dep:last-child{border:0}
+.dep .tm{font:800 16px ui-monospace,Menlo,monospace;color:var(--yellow)}
+.dep b{display:block;font-size:14.5px}.dep small{color:var(--muted);font-size:12px}
+.st{font-size:10.5px;font-weight:800;letter-spacing:.05em;padding:4px 9px;border-radius:7px;text-transform:uppercase}
+.st.ontime{background:rgba(45,212,167,.15);color:var(--green)}
+.st.delayed{background:rgba(251,191,36,.15);color:var(--yellow)}
+.st.cancelled{background:rgba(240,86,143,.15);color:var(--pink)}
+.st.departed{background:rgba(148,163,184,.15);color:#94A3B8}
+.empty{color:var(--muted);font-size:13.5px;padding:18px 0;text-align:center}
+.alert{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13.5px;line-height:1.4}
+.alert:last-child{border:0}.alert i{font-style:normal}
+.wx{display:flex;gap:14px;align-items:center;margin-bottom:12px}
+.wx .big{font-size:40px}.wx b{font-size:26px}
+.wx2{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13px;color:#CFD7FF}
+.wx2 div{background:rgba(255,255,255,.05);border-radius:12px;padding:10px 12px}
+.sea{margin-top:10px;font-size:12.5px;font-weight:700;padding:8px 12px;border-radius:10px;text-align:center}
+.sea.ok{background:rgba(45,212,167,.13);color:var(--green)}.sea.warn{background:rgba(251,191,36,.13);color:var(--yellow)}.sea.bad{background:rgba(240,86,143,.13);color:var(--pink)}
+.week{display:flex;align-items:flex-end;gap:10px;height:110px}
+.week div{flex:1;text-align:center;font-size:11px;color:var(--muted)}
+.week i{display:block;background:var(--active);border-radius:6px 6px 0 0;margin-bottom:4px;min-height:3px}
+.week .today i{background:var(--yellow)}
+.qa{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.qa a{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:14px;padding:12px;font-size:13px;font-weight:700;text-align:center}
+.qa a:hover{background:var(--active)}
+.sech{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#6E7AAE;margin:6px 4px 14px}
+.demo{display:none;font-size:11px;font-weight:800;letter-spacing:.1em;color:var(--pink);margin-left:8px}
+@media (max-width:1500px){.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:1100px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:1100px){.cols{grid-template-columns:1fr}}
+@media (max-width:520px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi b{font-size:28px}.dep{grid-template-columns:62px 1fr}.dep .st{grid-column:2;justify-self:start}}
+
+#printArea{display:none}
+@media print{
+ @page{size:A4;margin:10mm}
+ body{display:block!important;background:#fff!important;color:#000}body>*:not(#printArea){display:none!important}
+ #printArea{display:block;font:12px/1.4 Arial,sans-serif;color:#000}
+ #printArea h1{text-align:center;font-size:17px;letter-spacing:.08em;margin:6px 0}
+ #printArea table{width:100%;border-collapse:collapse;margin:6px 0}#printArea th,#printArea td{border:1px solid #000;padding:4px 6px;font-size:11.5px;text-align:left}
+ #printArea .meta{display:flex;justify-content:space-between;margin:6px 0}
+}
+/* ---------- mobile ---------- */
+.topbar{display:none}
+@media (max-width:860px){
+  body{display:block}
+  .topbar{
+    display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:20;
+    padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;background:rgba(5,11,46,.92);
+    backdrop-filter:blur(8px);border-bottom:1px solid var(--line);
+  }
+  .topbar button{background:var(--panel2);border:0;color:#fff;font-size:20px;width:42px;height:42px;border-radius:12px}
+  aside{position:fixed;z-index:30;left:0;top:0;transform:translateX(-100%);transition:transform .25s;width:290px}
+  aside.open{transform:none;box-shadow:0 0 0 100vmax rgba(0,0,0,.6)}
+  main{padding:18px 14px 50px}
+  .welcome{padding:20px 20px}.welcome h1{font-size:22px}
+  .grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<div class="topbar"><button onclick="document.querySelector('aside').classList.toggle('open')" aria-label="Menu">☰</button><b>TMO Cuyo Admin Hub</b></div>
+
+<aside>
+  <div class="brand">
+    <!-- To use an official logo: replace the emoji with <img src="tmo-logo.png" style="width:100%;border-radius:50%"> -->
+    <div class="logo" id="logo">⚓</div>
+    <div><b>TMO Cuyo Admin Hub</b><small>Terminal Management Office · Cuyo, Palawan</small></div>
+  </div>
+  <nav id="nav"></nav>
+  <div class="me">
+    <div class="avatar" id="avatar">A</div>
+    <div class="who"><b id="who">Administrator</b><small>Terminal Management Office</small></div>
+    <button title="Log out" onclick="logout()">⎋</button>
+  </div>
+</aside>
+
+<main>
+  <section class="welcome">
+    <h1>Welcome back, <span id="name">Administrator</span>!<span class="demo" id="demoTag">DEMO DATA</span></h1>
+    <p id="todayLine">Here is today's port overview.</p>
+  </section>
+
+  <div class="adv" id="adv"><b>📢 Active port advisory</b><span id="advText"></span></div>
+
+  <section class="kpis" id="kpis"></section>
+
+  <section class="cols">
+    <div class="box">
+      <h2>Today's departures <a href="admin.html#panel-trips">Manage trips →</a></h2>
+      <div id="deps"></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:18px">
+      <div class="box"><h2>⚠️ Needs attention</h2><div id="alerts"></div></div>
+      <div class="box"><h2>🌊 Cuyo sea &amp; weather</h2><div id="wx"><div class="empty">Loading…</div></div></div>
+    </div>
+  </section>
+
+  <section class="cols">
+    <div class="box"><h2>Trips — next 7 days</h2><div class="week" id="week"></div></div>
+    <div class="box"><h2>Quick actions</h2>
+      <div class="qa">
+        <a href="admin.html#panel-trips">➕ Add trip</a>
+        <a href="admin.html#panel-advisory">📢 Post advisory</a>
+        <a href="admin.html#panel-paste">📋 Paste schedule</a>
+        <a href="index.html">🧭 Public board</a>
+        <a href="#" onclick="printReport();return false">🖨️ Print daily report</a>
+      </div>
+    </div>
+  </section>
+
+  <div class="sech">Daily office work</div>
+  <section class="grid" id="gridDaily" style="margin-bottom:28px"></section>
+  <div class="sech">Port modules</div>
+  <section class="grid" id="grid"></section>
+</main>
+
+<div id="printArea"></div>
+<script src="auth.js"></script>
+<script>
+/* ---- Edit this list to add/rename modules. href:null => shown as "Soon". ---- */
+const MODULES = [
+  /* group:'daily' => shown under 'Daily office work' */
+  {g:'daily',t:'Purchase Requests',   d:'Prepare, route and track PRs',               i:'🛒', c:'--pink',   href:'pr.html'},
+  {g:'daily',t:'Requisition & Issue Slips', d:'RIS for supplies and materials',       i:'📝', c:'--yellow', href:null},
+  {g:'daily',t:'Job Orders',          d:'Repair and maintenance requests',            i:'🛠️', c:'--orange', href:null},
+  {g:'daily',t:'Travel Orders',       d:'Official travel and trip tickets',           i:'🧳', c:'--teal',   href:null},
+  {g:'daily',t:'Incoming / Outgoing Documents', d:'Log, route and track office mail', i:'📨', c:'--blue',   href:null},
+  {t:'Vessel Schedule',      d:'Arrivals, departures and trip status',        i:'⛴️', c:'--blue',   href:'admin.html#panel-trips'},
+  {t:'Port Advisory',        d:'Suspensions & push notifications',            i:'📢', c:'--pink',   href:'admin.html#panel-advisory'},
+  {t:'Weather Map',          d:'Wind, swell and sea conditions',              i:'🌊', c:'--purple', href:'weather.html'},
+  {t:'Passenger Manifest',   d:'Passenger counts per voyage',                 i:'🧾', c:'--green',  href:null},
+  {t:'Cargo Monitoring',     d:'Cargo in and out of the terminal',            i:'📦', c:'--yellow', href:null},
+  {t:'Budget Monitoring',    d:'Downloads, liquidation, reconciliation',      i:'💰', c:'--green',  href:'budget.html'},
+  {t:'Terminal Fees & Dues', d:'Collections, port dues and billing',          i:'💰', c:'--teal',   href:null},
+  {t:'Permits & Clearances', d:'Vessel & operator permits, berthing',         i:'📜', c:'--orange', href:null},
+  {t:'Port Safety & Security', d:'Incident reports and inspections',          i:'🛡️', c:'--pink',   href:null},
+  {t:'Personnel (HR Files)', d:'Masterlist, leave credits, leave applications', i:'🪪', c:'--blue',   href:'hr.html'},
+  {t:'Supply & Property',    d:'Semi-expendable, ICS, inventory count',       i:'🗄️', c:'--yellow', href:'sp.html'},
+  {t:'Memos & Certificates', d:'Office orders, letters, certificates',      i:'📁', c:'--purple', href:null},
+  {t:'Calendar of Activities', d:'Office schedule and events',                i:'📅', c:'--pink',   href:null},
+  {t:'Passenger Board',      d:'See the public ferry board',                  i:'🧭', c:'--teal',   href:'index.html'},
+  {t:'AI Assistant',         d:'AI helper for schedules and documents',       i:'✨', c:'--cyan',   href:null},
+];
+const ACCOUNT = [{t:'Manage Users',i:'👥'},{t:'Activity Logs',i:'🕘'}];
+
+const link = m => m.href || '#';
+const item = m => `<a href="${link(m)}"><span class="ic">${m.i}</span>${m.t}${m.href?'':'<span class="soon">SOON</span>'}</a>`;
+const daily = MODULES.filter(m=>m.g==='daily'), port = MODULES.filter(m=>m.g!=='daily');
+document.getElementById('nav').innerHTML =
+  '<a class="on" href="tmo-hub.html"><span class="ic">▦</span>Dashboard</a>' +
+  '<div class="sec">Daily office work</div>' + daily.map(item).join('') +
+  '<div class="sec">Port modules</div>' + port.map(item).join('') +
+  '<div class="sec">Account</div>' +
+  ACCOUNT.map(m => `<a href="#"><span class="ic">${m.i}</span>${m.t}<span class="soon">SOON</span></a>`).join('');
+const card = m => `<a class="card${m.href?'':' disabled'}" style="--c:var(${m.c})" href="${link(m)}">${m.href?'':'<span class="badge">SOON</span>'}
+     <div class="ico">${m.i}</div><div><h3>${m.t}</h3><p>${m.d}</p></div></a>`;
+document.getElementById('gridDaily').innerHTML = daily.map(card).join('');
+document.getElementById('grid').innerHTML = port.map(card).join('');
+
+let name = 'Administrator';
+document.getElementById('name').textContent = name;
+document.getElementById('who').textContent = name;
+document.getElementById('avatar').textContent = name.trim()[0].toUpperCase();
+function printReport(){
+  const d=window.__d||{trips:[]},today=iso(new Date()),tt=(d.trips||[]).filter(x=>x.date===today).sort((a,b)=>a.time.localeCompare(b.time));
+  const L={ontime:'On time',delayed:'Delayed',cancelled:'Cancelled'};
+  document.getElementById('printArea').innerHTML=`<h1>DAILY PORT REPORT</h1><div style="text-align:center">Philippine Ports Authority — Terminal Management Office, Cuyo, Palawan</div>
+   <div class="meta"><span>${new Date().toLocaleDateString('en-PH',{weekday:'long',month:'long',day:'numeric',year:'numeric'})}</span><span>Printed ${new Date().toLocaleTimeString('en-PH',{hour:'2-digit',minute:'2-digit'})}</span></div>
+   <table><tr><th>Trips today</th><th>On time</th><th>Delayed</th><th>Cancelled</th><th>Passengers boarded (reported)</th></tr><tr><td>${tt.length}</td><td>${tt.filter(x=>x.status==='ontime').length}</td><td>${tt.filter(x=>x.status==='delayed').length}</td><td>${tt.filter(x=>x.status==='cancelled').length}</td><td>${tt.reduce((n,x)=>n+(x.boarded||0),0)}</td></tr></table>
+   <b>Port advisory:</b> ${esc(d.notice||'None')}
+   <table style="margin-top:8px"><tr><th>ETD</th><th>Route</th><th>Vessel</th><th>ETA</th><th>Status</th><th>Remarks</th></tr>
+   ${tt.map(x=>`<tr><td>${fmt(x.time)}</td><td>${esc(x.from)} → ${esc(x.to)}</td><td>${esc(x.vessel)}</td><td>${fmt(x.eta)}</td><td>${L[x.status]||x.status}</td><td>${esc(x.note||'')}</td></tr>`).join('')||'<tr><td colspan="6">No trips scheduled today.</td></tr>'}</table>
+   <div style="display:grid;grid-template-columns:1fr 1fr;margin-top:12px"><div style="border:1px solid #000;padding:8px 10px;min-height:80px"><b>Prepared by:</b><br><br><br>______________________________<br>Name / Designation</div><div style="border:1px solid #000;padding:8px 10px;min-height:80px"><b>Noted by:</b><br><br><br>______________________________<br>Name / Designation</div></div>`;
+  window.print();
+}
+function logout(){ TMOAuth.logout(); }
+
+/* ================= DASHBOARD DATA ================= */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyA3ix9PAsO3HzCP6eMJiXpDCMaNH4RraVY", authDomain: "biyahe-e4f9f.firebaseapp.com",
+  projectId: "biyahe-e4f9f", appId: "1:422252815402:web:3aa2ad15743a4b71020f53"
+};
+const WX_LAT = 10.8574, WX_LON = 121.0183; // Cuyo, Palawan
+const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const iso = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const fmt = t => { if(!t) return '—'; const [h,m]=t.split(':').map(Number); return (h%12||12)+':'+String(m).padStart(2,'0')+' '+(h>=12?'PM':'AM'); };
+const nowHM = () => { const d=new Date(); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); };
+
+function demoData(){
+  const d=new Date(), t=iso(d), tm=iso(new Date(d.getFullYear(),d.getMonth(),d.getDate()+1));
+  return {requests:[{status:'pending'},{status:'pending'},{status:'approved'}],notice:'Signal No. 1 — small craft trips suspended until further notice.', trips:[
+    {id:'1',date:t,time:'06:00',eta:'18:00',vessel:'MV Milagrosa',from:'Cuyo',to:'Iloilo',status:'ontime',boarded:34,liveLat:10.9,liveLng:121.1,liveUpdatedAt:Date.now()-300000},
+    {id:'2',date:t,time:'09:30',vessel:'MV Sea Dove',from:'Cuyo',to:'Puerto Princesa',status:'delayed',note:'Engine check'},
+    {id:'3',date:t,time:'14:00',vessel:'MV Island Star',from:'Iloilo',to:'Cuyo',status:'cancelled',note:'reported by passenger'},
+    {id:'4',date:t,time:'20:00',vessel:'MV Milagrosa',from:'Iloilo',to:'Cuyo',status:'ontime'},
+    {id:'5',date:tm,time:'08:00',vessel:'MV Sea Dove',from:'Cuyo',to:'Puerto Princesa',status:'ontime'}]};
+}
+
+function render(d){
+  window.__d=d;
+  const trips=d.trips||[], today=iso(new Date()), now=nowHM();
+  const tt=trips.filter(x=>x.date===today).sort((a,b)=>a.time.localeCompare(b.time));
+  const cnt=s=>tt.filter(x=>x.status===s).length;
+  const boarded=tt.reduce((n,x)=>n+(x.boarded||0),0);
+  const live=trips.filter(x=>x.liveLat!=null&&Date.now()-(x.liveUpdatedAt||0)<3600000).length;
+
+  document.getElementById('todayLine').textContent =
+    new Date().toLocaleDateString('en-PH',{weekday:'long',month:'long',day:'numeric',year:'numeric'})+' · port overview';
+  document.getElementById('kpis').innerHTML = [
+    ['Trips today',tt.length,'--blue','scheduled departures'],
+    ['On time',cnt('ontime'),'--green','running normally'],
+    ['Delayed',cnt('delayed'),'--yellow','need follow-up'],
+    ['Cancelled',cnt('cancelled'),'--pink','today'],
+    ['Passengers boarded',boarded,'--teal','passenger-reported'],
+    ['Pending requests',(d.requests||[]).filter(r=>r.status==='pending').length,'--orange','PR / RIS / JO / TO awaiting action'],
+    ['Vessels tracked',live,'--purple','live location (last hour)']
+  ].map(([l,v,c,n])=>`<div class="kpi" style="--c:var(${c})"><small>${l}</small><b>${v}</b><span>${n}</span></div>`).join('');
+
+  const adv=document.getElementById('adv');
+  adv.style.display=d.notice?'block':'none'; document.getElementById('advText').textContent=d.notice||'';
+
+  document.getElementById('deps').innerHTML = tt.length ? tt.map(x=>{
+    const gone = x.status==='ontime' && x.time<now;
+    const st = gone?'departed':x.status, lbl = gone?'Departed':({ontime:'On time',delayed:'Delayed',cancelled:'Cancelled'}[x.status]||x.status);
+    return `<div class="dep"><div class="tm">${fmt(x.time)}</div>
+      <div><b>${esc(x.from)} → ${esc(x.to)}</b><small>${esc(x.vessel)}${x.eta?' · ETA '+fmt(x.eta):''}${x.note?' · '+esc(x.note):''}</small></div>
+      <span class="st ${st}">${lbl}</span></div>`}).join('')
+    : '<div class="empty">No trips scheduled today.</div>';
+
+  // needs attention
+  const al=[], tmw=iso(new Date(Date.now()+86400000));
+  tt.filter(x=>x.status==='delayed').forEach(x=>al.push(['🟡',`${esc(x.vessel)} ${fmt(x.time)} is delayed${x.note?' — '+esc(x.note):''}`]));
+  tt.filter(x=>x.status==='cancelled'&&/passenger/i.test(x.note||'')).forEach(x=>al.push(['🚫',`${esc(x.vessel)} ${fmt(x.time)} was reported cancelled by a passenger — verify with the operator`]));
+  tt.filter(x=>x.status==='ontime'&&x.time<now&&!x.liveLat).forEach(x=>al.push(['📍',`${esc(x.vessel)} departed ${fmt(x.time)} but has no live location`]));
+  tt.filter(x=>!x.eta).forEach(x=>al.push(['🕒',`${esc(x.vessel)} ${fmt(x.time)} has no ETA set`]));
+  if(!trips.some(x=>x.date===tmw)) al.push(['🗓️','No trips posted for tomorrow yet']);
+  document.getElementById('alerts').innerHTML = al.length ? al.map(([i,t])=>`<div class="alert"><i>${i}</i><span>${t}</span></div>`).join('')
+    : '<div class="empty">✅ All clear — nothing needs attention.</div>';
+
+  // 7-day chart
+  const days=[...Array(7)].map((_,i)=>new Date(Date.now()+i*86400000));
+  const counts=days.map(x=>trips.filter(t=>t.date===iso(x)).length), max=Math.max(1,...counts);
+  document.getElementById('week').innerHTML = days.map((x,i)=>
+    `<div class="${i?'':'today'}"><i style="height:${counts[i]/max*80}px"></i>${counts[i]}<br>${x.toLocaleDateString('en-PH',{weekday:'short'})}</div>`).join('');
+}
+
+async function loadWeather(){
+  const el=document.getElementById('wx');
+  try{
+    const [w,m]=await Promise.all([
+      fetch(`https://api.open-meteo.com/v1/forecast?latitude=${WX_LAT}&longitude=${WX_LON}&current=temperature_2m,weathercode,windspeed_10m&timezone=Asia%2FManila`).then(r=>r.json()),
+      fetch(`https://marine-api.open-meteo.com/v1/marine?latitude=${WX_LAT}&longitude=${WX_LON}&current=wave_height&timezone=Asia%2FManila`).then(r=>r.json()).catch(()=>null)]);
+    const wind=w.current.windspeed_10m, wave=m?.current?.wave_height, code=w.current.weathercode;
+    const icon=code===0?'☀️':code<4?'⛅':code<50?'🌫️':code<70?'🌧️':code<90?'🌦️':'⛈️';
+    const lvl=(wind>=45||wave>=2.5)?['bad','🔴 Rough seas — consider suspending small craft']:(wind>=30||wave>=1.5)?['warn','🟡 Moderate seas — monitor conditions']:['ok','🟢 Favorable sea conditions'];
+    el.innerHTML=`<div class="wx"><div class="big">${icon}</div><b>${Math.round(w.current.temperature_2m)}°C</b></div>
+      <div class="wx2"><div>💨 Wind<br><b style="font-size:16px">${Math.round(wind)} km/h</b></div><div>🌊 Swell<br><b style="font-size:16px">${wave!=null?wave+' m':'n/a'}</b></div></div>
+      <div class="sea ${lvl[0]}">${lvl[1]}</div>`;
+  }catch(e){ el.innerHTML='<div class="empty">Weather unavailable (offline?)</div>'; }
+}
+
+if (new URLSearchParams(location.search).has('demo')){
+  document.getElementById('demoTag').style.display='inline'; render(demoData());
+} else {
+  render({trips:[]});
+  document.querySelector('main').style.visibility='hidden';
+  TMOAuth.session().then(({profile,db})=>{
+    name=profile.name||'Administrator';document.getElementById('name').textContent=name;document.getElementById('who').textContent=name;document.getElementById('avatar').textContent=name.trim()[0].toUpperCase();
+    if(!['admin','staff','viewer'].includes(profile.role)){document.querySelector('main').innerHTML='<section class="welcome"><h1>Waiting for access</h1><p>Your account has no role yet. Please ask your TMO administrator to approve it.</p></section>';document.querySelector('main').style.visibility='visible';return}
+    document.querySelector('main').style.visibility='visible';
+    let board={trips:[]}, reqList=[];const go=()=>render({...board,requests:reqList});
+    db.collection('board').doc('main').onSnapshot(s=>{board=s.exists?s.data():{trips:[]};go()},e=>console.warn(e));
+    db.collection('office').doc('requests').onSnapshot(s=>{reqList=s.exists?(s.data().requests||[]):[];go()},e=>console.warn(e));
+  }).catch(e=>{document.querySelector('main').style.visibility='visible';document.getElementById('todayLine').textContent=e.message});
+}
+loadWeather();
+</script>
+</body>
+</html>

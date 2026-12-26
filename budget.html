@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Budget Monitoring · TMO Cuyo</title><meta name="theme-color" content="#050B2E">
+<link rel="stylesheet" href="shell.css"></head><body>
+<script src="auth.js"></script>
+<script src="shell.js"></script>
+<script>
+const {esc,peso,today,store,toast,print,kpi}=TMO,$=TMO.$;
+const months=store('budget','months',{});   // { 'YYYY-MM': {down, addl, liq, cats:{name:amount}} }
+const cfgS=store('budget','categories',['Electricity','Water','Internet Subscription','Telephone Expenses','Office Supplies Expenses','Other Supplies and Materials','Fuel, Oil and Lubricants','Traveling Expenses – Local','Repairs and Maintenance','Janitorial Services','Other General Services','Other Professional Services']);
+const M=()=>months.get(), CATS=()=>cfgS.get();
+const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],MFULL=['January','February','March','April','May','June','July','August','September','October','November','December'];
+let year=new Date().getFullYear(),entryMonth=new Date().getMonth();
+const key=m=>`${year}-${String(m+1).padStart(2,'0')}`;
+const rec=m=>M()[key(m)]||{down:0,addl:0,liq:0,cats:{}};
+const catSum=r=>Object.values(r.cats||{}).reduce((s,v)=>s+(+v||0),0);
+const yearRows=()=>MN.map((_,m)=>({m,r:rec(m)}));
+const yrSel=()=>`<select id="yr" style="width:110px" onchange="year=+this.value;TMO.refresh()">${[...Array(6)].map((_,i)=>{const y=new Date().getFullYear()-3+i;return `<option ${y===year?'selected':''}>${y}</option>`}).join('')}</select>`;
+const head=(t,s)=>`<div class="bar"><div class="grow"><h2>${t}</h2><div class="sub">${s}</div></div><label style="margin:0">Year</label>${yrSel()}</div>`;
+
+function overview(el){
+  const rows=yearRows(),down=rows.reduce((s,x)=>s+x.r.down,0),addl=rows.reduce((s,x)=>s+x.r.addl,0),liq=rows.reduce((s,x)=>s+x.r.liq,0),avail=down+addl,max=Math.max(1,...rows.map(x=>Math.max(x.r.down+x.r.addl,x.r.liq)));
+  el.innerHTML=head('Annual financial snapshot','Consolidated totals for the selected year.')+`<div class="row">${kpi('Total downloaded',peso(down),'--blue','regular MOOE','↓')}${kpi('Additional funds',peso(addl),'--purple','received','+')}
+   ${kpi('Total available',peso(avail),'--teal','downloaded + additional','Σ')}${kpi('Liquidated',peso(liq),'--green',avail?Math.round(liq/avail*100)+'% of available':'—','✓')}${kpi('Remaining balance',peso(avail-liq),avail-liq<0?'--pink':'--orange','as of year-end','₱')}</div>
+   <h2>Monthly downloaded vs. liquidated</h2><div class="box"><div class="bars">${rows.map(x=>`<div class="c"><div class="pair"><i style="height:${(x.r.down+x.r.addl)/max*100}%"></i><i style="height:${x.r.liq/max*100}%"></i></div><span>${MN[x.m]}</span></div>`).join('')}</div>
+   <div class="legend"><b style="background:var(--act)"></b>Downloaded + additional<b style="background:var(--teal)"></b>Liquidated</div></div>`}
+function monthly(el){
+  const rows=yearRows();let run=0;
+  el.innerHTML=head('Monthly summary','Running balance = downloaded + additional − liquidation.')+`<div class="box"><table><tr><th>Month</th><th class="r">Downloaded</th><th class="r">Additional</th><th class="r">Liquidation</th><th class="r">Running balance</th><th class="r">Categories total</th><th>Reconciled</th></tr>
+   ${rows.map(({m,r})=>{run+=r.down+r.addl-r.liq;const cs=catSum(r),has=r.down||r.addl||r.liq||cs;return `<tr><td><b>${MFULL[m]}</b></td><td class="r">${peso(r.down)}</td><td class="r">${peso(r.addl)}</td><td class="r">${peso(r.liq)}</td><td class="r">${peso(run)}</td><td class="r">${peso(cs)}</td>
+   <td>${!has?'—':Math.abs(cs-r.liq)<0.005?'<span class="st ok">Yes</span>':'<span class="st bad">Off '+peso(cs-r.liq)+'</span>'}</td></tr>`}).join('')}</table></div>`}
+function categories(el){
+  const tot={},rows=yearRows();CATS().forEach(c=>tot[c]=rows.reduce((s,x)=>s+(+x.r.cats?.[c]||0),0));const sum=Object.values(tot).reduce((a,b)=>a+b,0)||1;
+  el.innerHTML=head('Expense categories','Year-to-date spending per account.')+`<div class="box"><table><tr><th>Category</th>${MN.map(x=>`<th class="r">${x}</th>`).join('')}<th class="r">Total</th><th class="r">%</th></tr>
+   ${CATS().map(c=>`<tr><td><b>${esc(c)}</b></td>${rows.map(x=>`<td class="r">${(+x.r.cats?.[c]||0)?(+x.r.cats[c]).toLocaleString('en-PH',{maximumFractionDigits:0}):'–'}</td>`).join('')}<td class="r"><b>${peso(tot[c])}</b></td><td class="r">${(tot[c]/sum*100).toFixed(1)}</td></tr>`).join('')}</table></div>`}
+function recon(el){
+  const bad=yearRows().filter(({r})=>(r.liq||catSum(r))&&Math.abs(catSum(r)-r.liq)>=0.005);
+  el.innerHTML=head('Reconciliation','Months where the expense categories do not add up to the total liquidation.')+(bad.length?`<div class="box"><table><tr><th>Month</th><th class="r">Liquidation</th><th class="r">Sum of categories</th><th class="r">Difference</th><th></th></tr>
+   ${bad.map(({m,r})=>`<tr><td><b>${MFULL[m]}</b></td><td class="r">${peso(r.liq)}</td><td class="r">${peso(catSum(r))}</td><td class="r" style="color:var(--pink)">${peso(catSum(r)-r.liq)}</td><td><button class="btn sm" onclick="entryMonth=${m};location.hash='entry'">Fix</button></td></tr>`).join('')}</table></div>`:'<div class="box empty">✅ All months with data are reconciled.</div>')}
+function entry(el){
+  const r=rec(entryMonth);
+  el.innerHTML=head('Data entry','Enter the figures for one month, then save.')+`<div class="f"><div><label>Month</label><select id="em" onchange="entryMonth=+this.value;TMO.refresh()">${MFULL.map((n,i)=>`<option value="${i}" ${i===entryMonth?'selected':''}>${n} ${year}</option>`).join('')}</select></div>
+   <div><label>Downloaded (₱)</label><input type="number" step="any" id="b-d" value="${r.down||''}"></div><div><label>Additional funds (₱)</label><input type="number" step="any" id="b-a" value="${r.addl||''}"></div><div><label>Total liquidation (₱)</label><input type="number" step="any" id="b-l" value="${r.liq||''}" oninput="recalc()"></div></div>
+   <h2 style="margin-top:14px">Expense categories (amount for this month)</h2>
+   <div class="f">${CATS().map((c,i)=>`<div><label>${esc(c)}</label><input type="number" step="any" class="cat" data-c="${esc(c)}" value="${r.cats?.[c]||''}" placeholder="0.00" oninput="recalc()"></div>`).join('')}</div>
+   <div id="rc" class="sub" style="font-weight:700"></div><button class="btn" onclick="saveMonth()">💾 Save month</button> <button class="btn s" onclick="TMO.refresh()">Reset</button>
+   <div style="margin-top:18px" class="bar"><input id="newcat" placeholder="Add a new expense category…" style="max-width:300px"><button class="btn s sm" onclick="addCat()">＋ Add category</button></div>`;recalc()}
+function recalc(){const s=[...document.querySelectorAll('.cat')].reduce((a,i)=>a+(+i.value||0),0),l=+$('b-l').value||0,d=s-l;
+  $('rc').innerHTML=`Sum of categories: ${peso(s)} · Total liquidation: ${peso(l)} · Difference: <span style="color:var(${Math.abs(d)<0.005?'--green':'--pink'})">${peso(d)}</span>`}
+function saveMonth(){const cats={};document.querySelectorAll('.cat').forEach(i=>{if(+i.value)cats[i.dataset.c]=+i.value});
+  const all=M();all[key(entryMonth)]={down:+$('b-d').value||0,addl:+$('b-a').value||0,liq:+$('b-l').value||0,cats};months.set(all);toast('Month saved ✓')}
+function addCat(){const n=$('newcat').value.trim();if(!n||CATS().includes(n))return;cfgS.set([...CATS(),n]);toast('Category added ✓')}
+function printTab(el){el.innerHTML=head('Print data','Reports for the selected year.')+'<button class="btn" onclick="printSummary()">🖨️ Monthly summary</button> <button class="btn s" onclick="printCats()">🖨️ Expense categories</button> <button class="btn s" onclick="printRecon()">🖨️ Reconciliation</button> <button class="btn s" onclick="printMonth()">🖨️ This month\'s data entry sheet</button>'}
+const bh=t=>`<h1>${t}</h1><div class="meta"><span>Terminal Management Office – Cuyo · Fiscal year ${year}</span><span>Printed ${TMO.fmtDate(today())}</span></div>`;
+const bsig='<div class="sig" style="margin-top:14px"><div><b>Prepared by:</b><br><br><br>______________________________<br>Name / Designation</div><div><b>Certified correct:</b><br><br><br>______________________________<br>Name / Designation</div></div>';
+function printCats(){const rows=yearRows(),tot={};CATS().forEach(c=>tot[c]=rows.reduce((s,x)=>s+(+x.r.cats?.[c]||0),0));const sum=Object.values(tot).reduce((a,b)=>a+b,0)||1;
+  print(bh('EXPENSE CATEGORIES')+`<table><tr><th>Category</th><th class="r">Total</th><th class="r">%</th></tr>${CATS().map(c=>`<tr><td>${esc(c)}</td><td class="r">${peso(tot[c])}</td><td class="r">${(tot[c]/sum*100).toFixed(1)}</td></tr>`).join('')}<tr><td><b>TOTAL</b></td><td class="r"><b>${peso(Object.values(tot).reduce((a,b)=>a+b,0))}</b></td><td></td></tr></table>`+bsig)}
+function printRecon(){const rows=yearRows().filter(({r})=>r.liq||catSum(r));
+  print(bh('RECONCILIATION')+`<table><tr><th>Month</th><th class="r">Liquidation</th><th class="r">Sum of categories</th><th class="r">Difference</th><th>Result</th></tr>${rows.map(({m,r})=>{const d=catSum(r)-r.liq;return `<tr><td>${MFULL[m]}</td><td class="r">${peso(r.liq)}</td><td class="r">${peso(catSum(r))}</td><td class="r">${peso(d)}</td><td>${Math.abs(d)<0.005?'Reconciled':'Off'}</td></tr>`}).join('')||'<tr><td colspan="5">No data yet.</td></tr>'}</table>`+bsig)}
+function printMonth(){const r=rec(entryMonth);print(bh('MONTHLY EXPENSE REPORT — '+MFULL[entryMonth].toUpperCase())+`<table><tr><th>Item</th><th class="r">Amount</th></tr><tr><td>Downloaded</td><td class="r">${peso(r.down)}</td></tr><tr><td>Additional funds</td><td class="r">${peso(r.addl)}</td></tr><tr><td>Total liquidation</td><td class="r">${peso(r.liq)}</td></tr></table>
+  <table><tr><th>Expense category</th><th class="r">Amount</th></tr>${CATS().filter(c=>+r.cats?.[c]).map(c=>`<tr><td>${esc(c)}</td><td class="r">${peso(r.cats[c])}</td></tr>`).join('')||'<tr><td colspan="2">No expenses entered.</td></tr>'}<tr><td><b>Sum of categories</b></td><td class="r"><b>${peso(catSum(r))}</b></td></tr></table>`+bsig)}
+function printSummary(){let run=0;print(`<h1>BUDGET MONITORING — TMO CUYO</h1><div class="meta"><span>Fiscal year ${year}</span><span>As of ${TMO.fmtDate(today())}</span></div><table><tr><th>Month</th><th class="r">Downloaded</th><th class="r">Additional</th><th class="r">Liquidation</th><th class="r">Balance</th></tr>
+  ${yearRows().map(({m,r})=>{run+=r.down+r.addl-r.liq;return `<tr><td>${MFULL[m]}</td><td class="r">${peso(r.down)}</td><td class="r">${peso(r.addl)}</td><td class="r">${peso(r.liq)}</td><td class="r">${peso(run)}</td></tr>`}).join('')}</table>`)}
+TMO.page({mod:'bd',title:'Budget Monitoring',tabs:[{id:'overview',label:'Overview',render:overview},{id:'monthly',label:'Monthly Summary',render:monthly},{id:'cats',label:'Expense Categories',render:categories},{id:'recon',label:'Reconciliation',render:recon},{id:'entry',label:'Data Entry',render:entry},{id:'print',label:'Print Data',print:true,render:printTab}]});
+TMO.bind(months,cfgS);
+</script></body></html>
