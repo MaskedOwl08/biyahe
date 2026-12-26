@@ -19,7 +19,7 @@ h1{font-size:26px}.sub{color:#B7C0E8;margin:6px 0 26px;font-size:15px}
 .foot{margin-top:34px;font-size:12.5px;color:#9AA6D6}
 </style></head><body>
 <canvas id="bg"></canvas>
-<form class="card" id="f" autocomplete="on">
+<form class="card" id="f" autocomplete="on" novalidate>
   <div class="logo">⚓</div>
   <h1>TMO Cuyo Admin Hub</h1><div class="sub">Sign in to continue</div>
   <div class="in"><input id="u" name="username" placeholder="Username or email" autocomplete="username" autocapitalize="none" required></div>
@@ -35,7 +35,10 @@ const nx=new URLSearchParams(location.search).get('next');
 const dest=/^[a-z0-9-]+\.html$/i.test(nx||'')?nx:'tmo-hub.html';
 $('sh').onclick=()=>{const t=$('p').type==='password';$('p').type=t?'text':'password';$('sh').textContent=t?'Hide':'Show'};
 const MSG={'auth/invalid-credential':'Wrong username or password.','auth/wrong-password':'Wrong username or password.','auth/user-not-found':'Wrong username or password.','auth/invalid-email':'Enter your username or a valid email.','auth/too-many-requests':'Too many attempts. Wait a few minutes and try again.','auth/user-disabled':'This account has been disabled.','auth/network-request-failed':'No internet connection.'};
-$('f').addEventListener('submit',async e=>{e.preventDefault();$('err').textContent='';$('go').disabled=true;$('go').textContent='Signing in…';
+$('f').addEventListener('submit',async e=>{e.preventDefault();$('err').textContent='';
+  if(!$('u').value.trim()){$('err').textContent='Enter your username or email.';$('u').focus();return}
+  if(!$('p').value){$('err').textContent='Enter your password.';$('p').focus();return}
+ $('go').disabled=true;$('go').textContent='Signing in…';
   try{await TMOAuth.login($('u').value,$('p').value);location.href=dest}
   catch(x){$('err').textContent=MSG[x.code]||x.message||'Could not sign in.';$('go').disabled=false;$('go').textContent='Login'}});
 // already signed in? go straight to the hub
