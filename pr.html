@@ -37,9 +37,9 @@ const linkify=t=>String(t||'').split(/\n+/).map(x=>x.trim()).filter(Boolean).map
 function nextNo(date){const d=date||today(),y=d.slice(0,4),m=d.slice(5,7),p=`PR-${y}-${m}-`;
   const mx=R().filter(r=>r.no.startsWith(p)).reduce((a,r)=>Math.max(a,+r.no.slice(p.length)||0),0);return p+String(mx+1).padStart(3,'0')}
 
-const head='<tr><th>PR No.</th><th>Date</th><th>Purpose</th><th>Requested by</th><th class="r">Amount</th><th>Status</th></tr>';
-const rowsHtml=list=>list.length?list.map(r=>`<tr class="row2" onclick="openDetail('${r.id}')"><td class="m">${esc(r.no)}</td><td>${r.date}</td><td>${esc(r.purpose)}</td><td>${esc(r.requestedBy)}</td><td class="r">${peso(total(r))}</td><td>${pill(r)}</td></tr>`).join('')
-  :'<tr><td colspan="6" class="empty">No purchase requests here yet.</td></tr>';
+const head='<tr><th>PR No.</th><th>Date</th><th>Purpose</th><th>Requested by</th><th class="r">Amount</th><th>Status</th><th></th></tr>';
+const rowsHtml=list=>list.length?list.map(r=>`<tr class="row2" onclick="openDetail('${r.id}')"><td class="m">${esc(r.no)}</td><td>${r.date}</td><td>${esc(r.purpose)}</td><td>${esc(r.requestedBy)}</td><td class="r">${peso(total(r))}</td><td>${pill(r)}</td><td><button class="btn s sm" title="Print this PR" onclick="event.stopPropagation();printPR('${r.id}')">🖨️ Print</button></td></tr>`).join('')
+  :'<tr><td colspan="7" class="empty">No purchase requests here yet.</td></tr>';
 
 /* ---------- tabs ---------- */
 function overview(el){
@@ -69,11 +69,11 @@ function approvals(el){
   el.innerHTML=`<h2>Waiting for approval</h2><div class="sub">Review each request, then approve or disapprove.</div>`+(p.length?p.map(r=>{const b=budgetInfo((r.date||'').slice(0,4),r.id),over=b.has&&total(r)>b.remaining;return `
    <div class="box"><div class="bar"><b class="grow"><span style="color:var(--yellow)">${esc(r.no)}</span> · ${esc(r.purpose)}</b><b>${peso(total(r))}</b></div>
    <div class="sub">${esc(r.requestedBy)}${r.designation?' · '+esc(r.designation):''} · ${r.items.length} item(s) · ${r.date}${over?' · <span style="color:var(--pink);font-weight:700">⚠ exceeds remaining budget ('+peso(b.remaining)+')</span>':b.has?' · budget left '+peso(b.remaining):''}</div>
-   <button class="btn ok sm" onclick="setStatus('${r.id}','approved')">Approve</button> <button class="btn no sm" onclick="setStatus('${r.id}','disapproved')">Disapprove</button> <button class="btn s sm" onclick="openDetail('${r.id}')">View</button></div>`}).join(''):'<div class="box empty">✅ Nothing waiting for approval.</div>');
+   <button class="btn ok sm" onclick="setStatus('${r.id}','approved')">Approve</button> <button class="btn no sm" onclick="setStatus('${r.id}','disapproved')">Disapprove</button> <button class="btn s sm" onclick="openDetail('${r.id}')">View</button> <button class="btn s sm" onclick="printPR('${r.id}')">🖨️ Print</button></div>`}).join(''):'<div class="box empty">✅ Nothing waiting for approval.</div>');
 }
 function printTab(el){
   el.innerHTML=`<h2>Print data</h2><div class="sub">Print the list of purchase requests, or the annual plan.</div>
-   <div class="box"><table>${head}${rowsHtml([...R()].reverse())}</table></div><button class="btn" onclick="printList()">🖨️ Print PR list</button> <button class="btn s" onclick="printPlan()">🖨️ Print annual plan (${planYear})</button>`;
+   <div class="box"><table>${head}${rowsHtml([...R()].reverse())}</table></div><button class="btn" onclick="printList()">🖨️ Print PR list</button> <button class="btn s" onclick="printPlan()">🖨️ Print annual plan (${planYear})</button> <button class="btn s" onclick="printBlank()">🖨️ Print blank PR form</button>`;
 }
 function printList(){
   print(`<h1>PURCHASE REQUESTS — TMO CUYO</h1><div class="meta"><span>As of ${fmtDate(today())}</span><span>${R().length} request(s)</span></div>
@@ -140,7 +140,7 @@ function openForm(id,dupOf){
    <div style="text-align:right;font-size:18px;font-weight:800;margin:12px 0 2px">Total: <span id="f-total">₱0.00</span></div><div id="f-words" class="sub" style="text-align:right;margin:0 0 8px"></div>
    <div id="bchk"></div>
    <div class="f c2" style="margin-top:10px"><div class="full"><label>Attachments / quotations (one link per line)</label><textarea id="f-links" rows="2" placeholder="https://drive.google.com/…">${v('links')}</textarea></div></div>
-   <div class="acts"><button class="btn s" onclick="saveForm('draft')">${r&&r.status==='pending'?'Save as draft':'Save draft'}</button><button class="btn" onclick="saveForm('pending')">${r&&r.status==='pending'?'Save changes':'Submit for approval'}</button></div>`);
+   <div class="acts"><button class="btn s" type="button" onclick="printFormDraft()">🖨️ Print</button><button class="btn s" onclick="saveForm('draft')">${r&&r.status==='pending'?'Save as draft':'Save draft'}</button><button class="btn" onclick="saveForm('pending')">${r&&r.status==='pending'?'Save changes':'Submit for approval'}</button></div>`);
   (src?.items?.length?src.items:[{}]).forEach(i=>addItem(i));calc();
 }
 function pickerOptions(){
@@ -186,6 +186,9 @@ function saveForm(status){
   else{const r={id:uid('r'),no:nextNo(data.date),status,history:[],...data};log(r,dupFrom?'Duplicated from '+dupFrom:'Created');dupFrom=null;if(status==='pending')log(r,'Submitted for approval');list.push(r)}
   reqs.set(list);closeModal();toast('Saved ✓')}
 let dupFrom=null;
+function printFormDraft(){const items=readItems();if(!items.length)return alert('Add at least one item to print.');
+  const old=editing?R().find(x=>x.id===editing):null;
+  printData({no:old?.no||'',date:$('f-date').value,office:$('f-office').value,fund:$('f-fund').value,rcc:$('f-rcc').value,account:$('f-acct').value,place:$('f-place').value,ddate:$('f-ddate').value,purpose:$('f-purpose').value,requestedBy:$('f-by').value,designation:$('f-des').value,approver:$('f-appr').value,items})}
 function dupPR(id){const s=R().find(x=>x.id===id);dupFrom=s.no;openForm(null,id);$('f-date').value=today();calc()}
 
 /* ---------- detail ---------- */
@@ -214,14 +217,16 @@ function setStatus(id,s){const list=R(),r=list.find(x=>x.id===id);
   if(s==='approved'){const b=budgetInfo((r.date||'').slice(0,4),r.id);if(b.has&&total(r)>b.remaining&&!confirm(`This PR (${peso(total(r))}) is more than the remaining budget (${peso(b.remaining)}). Approve anyway?`))return}
   r.status=s;log(r,'Status → '+LABEL[s]);reqs.set(list);if($('mbg').classList.contains('open'))openDetail(id)}
 function delPR(id){if(!confirm('Delete this purchase request? This cannot be undone.'))return;reqs.set(R().filter(x=>x.id!==id));closeModal()}
-function printPR(id){const r=R().find(x=>x.id===id),n=Math.max(r.items.length,8);
+const printPR=id=>printData(R().find(x=>x.id===id));
+function printBlank(){printData({no:'',date:'',office:'Terminal Management Office – Cuyo',items:[],purpose:'',requestedBy:'',designation:'',approver:''},true)}
+function printData(r,blank){const n=Math.max(r.items.length,8);
   print(`<h1>PURCHASE REQUEST</h1><div style="text-align:center;margin-top:-2px">Philippine Ports Authority — Terminal Management Office, Cuyo, Palawan</div>
-  <table style="margin-top:8px"><tr><td style="width:50%"><b>Office/Section:</b> ${esc(r.office)}<br><b>Fund Cluster:</b> ${esc(r.fund||'')}</td><td><b>PR No.:</b> ${esc(r.no)} &nbsp;&nbsp; <b>Date:</b> ${fmtDate(r.date)}<br><b>Responsibility Center Code:</b> ${esc(r.rcc||'')}</td></tr></table>
+  <table style="margin-top:8px"><tr><td style="width:50%"><b>Office/Section:</b> ${esc(r.office)}<br><b>Fund Cluster:</b> ${esc(r.fund||'')}</td><td><b>PR No.:</b> ${esc(r.no||'______________')} &nbsp;&nbsp; <b>Date:</b> ${r.date?fmtDate(r.date):'______________'}<br><b>Responsibility Center Code:</b> ${esc(r.rcc||'')}</td></tr></table>
   <table><tr><th>Stock/Property No.</th><th>Unit</th><th>Item Description</th><th>Quantity</th><th class="r">Unit Cost</th><th class="r">Total Cost</th></tr>
   ${r.items.map(i=>`<tr><td>${esc(i.stockNo||'')}</td><td>${esc(i.unit)}</td><td>${esc(i.desc)}</td><td>${i.qty}</td><td class="r">${peso(i.cost)}</td><td class="r">${peso(i.qty*i.cost)}</td></tr>`).join('')}
   ${[...Array(n-r.items.length)].map(()=>'<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td></tr>').join('')}
-  <tr><td colspan="5" class="r"><b>TOTAL</b></td><td class="r"><b>${peso(total(r))}</b></td></tr>
-  <tr><td colspan="6"><b>Amount in words:</b> ${esc(words(total(r)))}</td></tr>
+  <tr><td colspan="5" class="r"><b>TOTAL</b></td><td class="r"><b>${blank?'':peso(total(r))}</b></td></tr>
+  <tr><td colspan="6"><b>Amount in words:</b> ${blank?'':esc(words(total(r)))}</td></tr>
   <tr><td colspan="6"><b>Purpose:</b> ${esc(r.purpose)}</td></tr>
   <tr><td colspan="6"><b>Charge to:</b> ${esc(r.account||'')} &nbsp;&nbsp; <b>Delivery:</b> ${esc([r.place,r.ddate].filter(Boolean).join(' · '))}</td></tr></table>
   <table><tr><th style="width:18%"></th><th>Requested by:</th><th>Cash Availability:</th><th>Approved by:</th></tr>
