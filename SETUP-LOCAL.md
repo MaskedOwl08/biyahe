@@ -25,7 +25,9 @@ Everything runs on one PC in the office. Staff open the hub in a browser over th
 - **Restore:** close the server window, copy a backup file over `data\tmo.db`, delete `tmo.db-wal` / `tmo.db-shm` if present, start the server again.
 
 ## Updating the app later
-Replace the app files with the new ones, **but never delete the `data` folder or `config.json`**. Then restart the server (close its window and run `serve.bat`, or restart the PC).
+Double-click **`update.bat`**. It downloads the latest files from GitHub (internet needed only for this step), keeps your `data` folder and `config.json`, and restarts the server by itself.
+
+Doing it by hand instead? Replace the app files with the new ones, **but never delete the `data` folder or `config.json`**, then restart the server.
 
 ## Handy commands (Command Prompt in this folder)
 ```
