@@ -1,7 +1,7 @@
 /* TMO Cuyo shared module shell: icon rail, header, tabs, storage (Firestore + offline fallback), print, modal */
 const TMO=(()=>{
 const FIREBASE_CONFIG={apiKey:"AIzaSyA3ix9PAsO3HzCP6eMJiXpDCMaNH4RraVY",authDomain:"biyahe-e4f9f.firebaseapp.com",projectId:"biyahe-e4f9f",appId:"1:422252815402:web:3aa2ad15743a4b71020f53"};
-const MODS=[['dash','▦','Dashboard','tmo-hub.html'],['pr','🛒','Purchase Requests','pr.html'],['hr','🪪','HR Files','hr.html'],['sp','🗄️','Supply & Property','sp.html'],['bd','💰','Budget Monitoring','budget.html']];
+const MODS=[['dash','▦','Dashboard','tmo-hub.html'],['pr','🛒','Purchase Requests','pr.html'],['hr','🪪','HR Files','hr.html'],['sp','🗄️','Supply & Property','sp.html'],['bd','💰','Budget Monitoring','budget.html'],['users','👥','Users & Backup','users.html']];
 const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const peso=n=>'₱'+(+n||0).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -13,7 +13,7 @@ const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 
 /* ---- Firestore via signed-in session ---- */
 let liveCount=0,total=0;
-function status(){const el=$('sync');if(!el)return;el.textContent=liveCount===total&&total?'⚡ Live · synced':'💾 Offline mode — saved on this device only';}
+function status(){const el=$('sync');if(!el)return;el.textContent=liveCount===total?(total?'⚡ Live · synced':'⚡ Connected'):'💾 Offline mode — saved on this device only';}
 const dbP=()=>TMOAuth.session().then(s=>s.db);
 function store(doc,field,def){
   total++;const LS='tmo_'+doc+'_'+field;let val;
@@ -44,7 +44,7 @@ function page(c){
      <div class="tabs" id="tabs"></div><div class="body" id="body"></div></div></div>
    <div class="mbg" id="mbg"><div class="modal" id="modal"></div></div><div id="printArea"></div><div class="toast" id="toast"></div>`;
   TMOAuth.session().then(({profile})=>{
-    USER=profile;$('av').textContent=(profile.name||'A')[0].toUpperCase();$('av').title=profile.name+' · '+profile.role;
+    USER=profile;if(profile.role!=='admin'&&c.mod!=='users'){const a=document.querySelector('.rail a[href="users.html"]');if(a)a.style.display='none'}$('av').textContent=(profile.name||'A')[0].toUpperCase();$('av').title=profile.name+' · '+profile.role;
     if(['admin','staff','viewer'].includes(profile.role)){$('gate').classList.remove('show');if(cur)refresh()}
     else{$('gateMsg').textContent='Your account is waiting for an administrator to assign a role. Please contact your TMO administrator.';$('gateAct').innerHTML='<a class="btn s" href="#" onclick="TMOAuth.logout();return false">Log out</a>'}
   }).catch(e=>{$('gateMsg').textContent=e.message||'Could not verify your sign-in.';$('gateAct').innerHTML='<button class="btn" onclick="location.reload()">Retry</button> <a class="btn s" href="login.html">Sign-in page</a>'});

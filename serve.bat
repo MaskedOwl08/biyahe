@@ -1,16 +1,18 @@
 @echo off
-rem TMO Cuyo Admin Hub - start the local server on this PC (Windows).
-rem Double-click this file. Needs Python 3 (python.org, tick "Add to PATH") OR Node.js.
+rem TMO Cuyo Admin Hub - start the office server on this PC (Windows). Double-click to run.
+rem Needs Python 3 (python.org). Everything else is included. Keeps itself running; close the window to stop.
 cd /d "%~dp0"
+set "PY="
+py -3 --version >nul 2>nul && set "PY=py -3"
+if not defined PY python --version >nul 2>nul && set "PY=python"
+if not defined PY (
+  echo Python 3 was not found. Install it from python.org ^(tick "Add python.exe to PATH"^), then run this again.
+  pause
+  exit /b 1
+)
+:loop
+%PY% server.py
 echo.
-echo  Starting TMO Cuyo Admin Hub...
-echo  On this PC open:   http://localhost:8080/tmo-hub.html
-echo  Other PCs/phones on the same network open:  http://THIS-PC-IP:8080/tmo-hub.html
-echo  (find THIS-PC-IP by running  ipconfig  and reading "IPv4 Address")
-echo  Keep this window open. Close it to stop the server.
-echo.
-where python >nul 2>nul && (python -m http.server 8080 --bind 0.0.0.0 & goto :eof)
-where py >nul 2>nul && (py -m http.server 8080 --bind 0.0.0.0 & goto :eof)
-where npx >nul 2>nul && (npx --yes http-server -p 8080 -c-1 & goto :eof)
-echo Could not find Python or Node.js. Install Python 3 from python.org (tick "Add to PATH") and run this again.
-pause
+echo  The server stopped. Restarting in 5 seconds...  ^(close this window to stop for good^)
+ping -n 6 127.0.0.1 >nul
+goto loop

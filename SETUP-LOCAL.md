@@ -1,32 +1,43 @@
-# Run TMO Cuyo Admin Hub on a local PC
+# TMO Cuyo Admin Hub on the office server PC
 
-The app is plain HTML files, so the "server" only has to hand out those files.
-Your data (requests, budget, staff logins) is stored in Firebase online, so **the PC needs internet**.
+Everything runs on one PC in the office. Staff open the hub in a browser over the office Wi-Fi/LAN.
+**No internet, no Firebase.** Accounts and all records are saved in one file on the server PC (`data\tmo.db`).
 
-## 1. Get the files onto the PC
-- Install Git, then: `git clone https://github.com/MaskedOwl08/biyahe.git` (use branch `main` after the pull request is merged), **or**
-- On GitHub press **Code → Download ZIP** and unzip it (for example to `C:\tmo-hub`).
+## One-time setup (about 5 minutes)
+1. Install **Python 3** from python.org (tick **Add python.exe to PATH**; with the new "Python install manager" run `py install 3.13`).
+2. Put this folder on the PC (for example `C:\tmo-hub`). Keep it there.
+3. Right-click **`setup-server.bat`** → **Run as administrator**. It will:
+   - allow other office devices through Windows Firewall (port 8080),
+   - make the server **start by itself** every time the PC signs in,
+   - ask you to **create the first administrator** (username + password),
+   - start the server.
+4. Open **http://localhost:8080/** on that PC and sign in.
+5. So it also comes back after a power cut: press Win+R → `netplwiz` → untick *"Users must enter a user name and password"* (Windows then signs in on its own). In the PC's BIOS, set "Restore on AC power loss" to *Power on*.
 
-## 2. Start it
-- **Windows:** double-click `serve.bat` (needs Python 3 from python.org with "Add to PATH" ticked, or Node.js). Keep the window open.
-- **Linux/Mac:** run `./serve.sh`.
+## Using it
+- Other devices on the same network open `http://<server PC IPv4 address>:8080/` (run `ipconfig` on the server to see it, e.g. `192.168.1.8`).
+- Give the server PC a fixed address in your router (DHCP reservation) so that address never changes.
+- Add staff in the hub: **Users & Backup** (the 👥 icon on the left). Roles: Administrator, Staff (can edit), Viewer (look and print only).
 
-Open **http://localhost:8080/tmo-hub.html** on that PC.
+## Backups (automatic)
+- A backup is made **every day** into `data\backups` (last 60 days kept).
+- For safety, also set `backup_dir` in `config.json` to another drive or USB (see `config.example.json`), and/or use **Users & Backup → Backup → Download a copy** now and then.
+- **Restore:** close the server window, copy a backup file over `data\tmo.db`, delete `tmo.db-wal` / `tmo.db-shm` if present, start the server again.
 
-## 3. Let other PCs and phones use it (same Wi-Fi/LAN)
-1. On the server PC run `ipconfig` and note the **IPv4 Address** (for example `192.168.1.20`).
-2. Allow the app through Windows Firewall when it asks (private network).
-3. Other devices open `http://192.168.1.20:8080/tmo-hub.html`.
-4. **Firebase must trust that address:** Firebase console → Authentication → Settings → **Authorized domains → Add domain** → `192.168.1.20`. Without this, sign-in fails from other devices. (`localhost` is already allowed.)
-5. Give the server PC a fixed IP (router setting) so the address does not change.
+## Updating the app later
+Replace the app files with the new ones, **but never delete the `data` folder or `config.json`**. Then restart the server (close its window and run `serve.bat`, or restart the PC).
 
-## 4. One-time Firebase setup
-1. Authentication → Sign-in method → turn on **Email/Password**.
-2. Authentication → Users → **Add user**: `yourname@tmocuyo.app` + a password.
-3. Sign in once at `login.html` (type just `yourname`).
-4. Firestore → `users` → your document → change `role` from `pending` to `admin`.
-5. Firestore → Rules → review `firestore.rules` from this folder, then Publish.
+## Handy commands (Command Prompt in this folder)
+```
+py -3 server.py users              list accounts
+py -3 server.py adduser maria staff
+py -3 server.py passwd maria       reset a forgotten password
+py -3 server.py backup             back up right now
+```
+(Use `python` instead of `py -3` if that is what your PC uses.)
 
-## 5. Keep it running
-- To start automatically on Windows: press Win+R, type `shell:startup`, and put a shortcut to `serve.bat` there.
-- This simple server is for office use inside your network. Do not open it to the internet.
+## Notes
+- If you double-click `serve.bat` while the automatic one is already running you will see "port 8080 already in use". That is fine: it is already running.
+- To change the port or backup folder, copy `config.example.json` to `config.json` and edit it, then restart.
+- Keep this on the office network only. Do not open the port to the internet.
+- The older Firebase version still exists in these files (it is used only if the pages are opened from a normal web host instead of this server).

@@ -1,0 +1,708 @@
+#!/usr/bin/env python3
+"""TMO Cuyo Admin Hub - local office server.
+
+Serves the hub pages, handles staff sign-in, and stores all office data in one
+SQLite file (data/tmo.db) on this PC. No internet and no extra packages needed:
+only Python 3.8+ (standard library).
+
+  python server.py                 start the server
+  python server.py adduser NAME [admin|staff|viewer]
+  python server.py passwd NAME     reset someone's password
+  python server.py users           list accounts
+  python server.py backup          make a backup now
+"""
+import datetime
+import functools
+import getpass
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import shutil
+import socket
+import sqlite3
+import sys
+import threading
+import time
+from http.cookies import SimpleCookie
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, unquote, urlparse
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+DATA = os.path.join(ROOT, 'data')
+DB = os.path.join(DATA, 'tmo.db')
+BK = os.path.join(DATA, 'backups')
+CFG_FILE = os.path.join(ROOT, 'config.json')
+
+DEFAULTS = {
+    'port': 8080,
+    'backup_dir': '',          # optional second folder for backups, e.g. "D:\\TMO-Backups" (USB / other drive)
+    'backup_keep_days': 60,
+    'session_hours': 12,
+}
+ROLES = ('admin', 'staff', 'viewer', 'disabled')
+MAX_BODY = 6 * 1024 * 1024
+COOKIE = 'tmo_session'
+PBKDF2_ITERS = 200_000
+
+
+def load_cfg():
+    cfg = dict(DEFAULTS)
+    try:
+        with open(CFG_FILE, encoding='utf-8') as f:
+            cfg.update(json.load(f))
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        print('config.json problem (using defaults):', e)
+    return cfg
+
+
+CFG = load_cfg()
+
+
+# ---------------------------------------------------------------- database
+def conn():
+    c = sqlite3.connect(DB, timeout=15)
+    c.row_factory = sqlite3.Row
+    c.execute('PRAGMA journal_mode=WAL')
+    c.execute('PRAGMA busy_timeout=15000')
+    return c
+
+
+def init_db():
+    os.makedirs(DATA, exist_ok=True)
+    c = conn()
+    c.executescript('''
+    CREATE TABLE IF NOT EXISTS users(username TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL,
+        pw TEXT NOT NULL, created INTEGER, last_login INTEGER);
+    CREATE TABLE IF NOT EXISTS docs(path TEXT PRIMARY KEY, data TEXT NOT NULL, rev INTEGER NOT NULL,
+        updated INTEGER, updated_by TEXT);
+    CREATE TABLE IF NOT EXISTS sessions(th TEXT PRIMARY KEY, username TEXT NOT NULL, expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, username TEXT, action TEXT, detail TEXT);
+    ''')
+    c.commit()
+    c.close()
+
+
+def now():
+    return int(time.time())
+
+
+def hash_pw(pw, salt=None):
+    salt = salt or secrets.token_bytes(16)
+    h = hashlib.pbkdf2_hmac('sha256', pw.encode('utf-8'), salt, PBKDF2_ITERS)
+    return 'pbkdf2$%d$%s$%s' % (PBKDF2_ITERS, salt.hex(), h.hex())
+
+
+def check_pw(pw, stored):
+    try:
+        _, it, salt, h = stored.split('$')
+        calc = hashlib.pbkdf2_hmac('sha256', pw.encode('utf-8'), bytes.fromhex(salt), int(it))
+        return hmac.compare_digest(calc.hex(), h)
+    except Exception:
+        return False
+
+
+DUMMY = hash_pw('x')
+USER_RE = re.compile(r'^[a-z0-9._-]{2,32}$')
+
+
+def norm_user(u):
+    u = str(u or '').strip().lower()
+    if '@' in u:
+        u = u.split('@')[0]
+    return u
+
+
+def audit(c, user, action, detail=''):
+    c.execute('INSERT INTO log(ts,username,action,detail) VALUES(?,?,?,?)', (now(), user, action, detail))
+    c.execute('DELETE FROM log WHERE id <= (SELECT MAX(id) FROM log) - 5000')
+
+
+# ----------------------------------------------------------------- backups
+def make_backup(manual=False):
+    os.makedirs(BK, exist_ok=True)
+    stamp = datetime.datetime.now()
+    name = 'tmo-%s%s.db' % (stamp.strftime('%Y-%m-%d_%H%M%S') if manual else stamp.strftime('%Y-%m-%d'),
+                            '-manual' if manual else '')
+    dst = os.path.join(BK, name)
+    src = sqlite3.connect(DB)
+    out = sqlite3.connect(dst)
+    try:
+        src.backup(out)
+    finally:
+        out.close()
+        src.close()
+    extra = (CFG.get('backup_dir') or '').strip()
+    if extra:
+        try:
+            os.makedirs(extra, exist_ok=True)
+            shutil.copy2(dst, os.path.join(extra, name))
+        except Exception as e:
+            print('!! Could not copy backup to', extra, '-', e)
+    prune_backups([BK] + ([extra] if extra else []))
+    return name
+
+
+def prune_backups(dirs):
+    keep = max(7, int(CFG.get('backup_keep_days') or 60))
+    cutoff = time.time() - keep * 86400
+    for d in dirs:
+        try:
+            files = sorted((f for f in os.listdir(d) if re.match(r'^tmo-.*\.db$', f)),
+                           key=lambda f: os.path.getmtime(os.path.join(d, f)), reverse=True)
+            for f in files[7:]:
+                p = os.path.join(d, f)
+                if os.path.getmtime(p) < cutoff:
+                    os.remove(p)
+        except Exception:
+            pass
+
+
+def list_backups():
+    try:
+        fs = [f for f in os.listdir(BK) if re.match(r'^tmo-.*\.db$', f)]
+    except FileNotFoundError:
+        return []
+    fs.sort(key=lambda f: os.path.getmtime(os.path.join(BK, f)), reverse=True)
+    return [{'name': f, 'size': os.path.getsize(os.path.join(BK, f)),
+             'time': int(os.path.getmtime(os.path.join(BK, f)))} for f in fs[:60]]
+
+
+def backup_loop():
+    while True:
+        try:
+            daily = os.path.join(BK, 'tmo-%s.db' % datetime.date.today().isoformat())
+            if not os.path.exists(daily):
+                make_backup()
+                print('Daily backup saved:', os.path.basename(daily))
+        except Exception as e:
+            print('!! Backup failed:', e)
+        time.sleep(600)
+
+
+# ------------------------------------------------------------ rate limiting
+_fails = {}
+_fl = threading.Lock()
+
+
+def too_many(ip):
+    with _fl:
+        n, t = _fails.get(ip, (0, 0))
+        if t and time.time() - t > 600:
+            _fails.pop(ip, None)
+            return False
+        return n >= 8
+
+
+def note_fail(ip):
+    with _fl:
+        n, t = _fails.get(ip, (0, time.time()))
+        _fails[ip] = (n + 1, t or time.time())
+
+
+def clear_fail(ip):
+    with _fl:
+        _fails.pop(ip, None)
+
+
+# ------------------------------------------------------------------ server
+class ApiError(Exception):
+    def __init__(self, status, msg, code=None):
+        self.status, self.msg, self.code = status, msg, code
+
+
+STATIC_EXT = {'.html', '.js', '.css', '.png', '.jpg', '.jpeg', '.svg', '.ico', '.webmanifest', '.woff2', '.txt'}
+DOC_RE = re.compile(r'^[a-z0-9_-]{1,40}$')
+
+
+def role_can(role, coll, ident, user, write):
+    if coll == 'users':
+        return (not write) and (ident == user['username'] or role == 'admin')
+    if coll in ('office', 'board'):
+        if role in ('admin', 'staff'):
+            return True
+        return role == 'viewer' and not write
+    return False
+
+
+class H(SimpleHTTPRequestHandler):
+    server_version = 'TMOHub'
+
+    # --- plumbing
+    def log_message(self, fmt, *a):
+        try:
+            if str(a[1]).startswith(('4', '5')):
+                sys.stderr.write('%s %s\n' % (self.address_string(), fmt % a))
+        except Exception:
+            pass
+
+    def send_response(self, code, message=None):
+        self._sent = set()
+        super().send_response(code, message)
+
+    def send_header(self, k, v):
+        self._sent.add(k.lower())
+        super().send_header(k, v)
+
+    def end_headers(self):
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'same-origin')
+        if 'cache-control' not in self._sent:
+            self.send_header('Cache-Control', 'no-cache')
+        super().end_headers()
+
+    def reply(self, obj, status=200, headers=None):
+        raw = json.dumps(obj).encode('utf-8')
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Content-Length', str(len(raw)))
+        self.send_header('Cache-Control', 'no-store')
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != 'HEAD':
+            self.wfile.write(raw)
+
+    def body(self):
+        n = int(self.headers.get('Content-Length') or 0)
+        if n > MAX_BODY:
+            raise ApiError(413, 'That is too large to save.')
+        raw = self.rfile.read(n) if n else b''
+        try:
+            return json.loads(raw.decode('utf-8')) if raw else {}
+        except ValueError:
+            raise ApiError(400, 'Bad request.')
+
+    def current_user(self):
+        ck = SimpleCookie(self.headers.get('Cookie') or '')
+        if COOKIE not in ck:
+            return None
+        th = hashlib.sha256(ck[COOKIE].value.encode()).hexdigest()
+        c = conn()
+        try:
+            r = c.execute('SELECT s.expires, u.username, u.name, u.role FROM sessions s JOIN users u ON u.username=s.username WHERE s.th=?',
+                          (th,)).fetchone()
+            if not r or r['expires'] < now() or r['role'] == 'disabled':
+                return None
+            # sliding expiry
+            c.execute('UPDATE sessions SET expires=? WHERE th=?', (now() + int(CFG['session_hours']) * 3600, th))
+            c.commit()
+            return {'username': r['username'], 'name': r['name'], 'role': r['role'], 'th': th}
+        finally:
+            c.close()
+
+    def need(self, *roles):
+        u = self.current_user()
+        if not u:
+            raise ApiError(401, 'Please sign in.', 'auth/requires-login')
+        if roles and u['role'] not in roles:
+            raise ApiError(403, 'You do not have permission to do that.')
+        return u
+
+    # --- dispatch
+    def do_GET(self):
+        self.route('GET')
+
+    def do_HEAD(self):
+        self.route('HEAD')
+
+    def do_POST(self):
+        self.route('POST')
+
+    def do_PUT(self):
+        self.route('PUT')
+
+    def do_PATCH(self):
+        self.route('PATCH')
+
+    def do_DELETE(self):
+        self.route('DELETE')
+
+    def route(self, method):
+        try:
+            p = urlparse(self.path)
+            path = unquote(p.path)
+            if path.startswith('/api/'):
+                return self.api(method, [s for s in path[5:].split('/') if s], parse_qs(p.query))
+            if method not in ('GET', 'HEAD'):
+                raise ApiError(405, 'Not allowed.')
+            if path in ('/', ''):
+                self.send_response(302)
+                self.send_header('Location', '/tmo-hub.html')
+                self.end_headers()
+                return
+            parts = [s for s in path.split('/') if s]
+            name = parts[-1] if parts else ''
+            ext = os.path.splitext(name)[1].lower()
+            ok = parts and not any(s.startswith('.') for s in parts) and (name == 'manifest.json' or ext in STATIC_EXT)
+            if not ok or parts[0] in ('data',):
+                raise ApiError(404, 'Not found.')
+            return SimpleHTTPRequestHandler.do_GET(self) if method == 'GET' else SimpleHTTPRequestHandler.do_HEAD(self)
+        except ApiError as e:
+            self._sent = getattr(self, '_sent', set())
+            self.reply({'error': e.msg, 'code': e.code}, e.status)
+        except (ConnectionResetError, BrokenPipeError):
+            pass
+        except Exception as e:  # never leak details to the browser
+            sys.stderr.write('!! %s %s: %r\n' % (method, self.path, e))
+            try:
+                self.reply({'error': 'Server error. Please try again.'}, 500)
+            except Exception:
+                pass
+
+    # --- api
+    def api(self, method, seg, q):
+        if method not in ('GET', 'HEAD') and self.headers.get('X-TMO') != '1':
+            raise ApiError(403, 'Bad request.')
+        if seg == ['ping']:
+            return self.reply({'ok': True, 'local': True})
+        if seg == ['login'] and method == 'POST':
+            return self.login()
+        if seg == ['logout'] and method == 'POST':
+            u = self.current_user()
+            if u:
+                c = conn()
+                c.execute('DELETE FROM sessions WHERE th=?', (u['th'],))
+                c.commit()
+                c.close()
+            return self.reply({'ok': True}, headers={'Set-Cookie': '%s=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict' % COOKIE})
+        if seg == ['me'] and method == 'GET':
+            u = self.need()
+            return self.reply({'username': u['username'], 'name': u['name'], 'role': u['role']})
+        if seg == ['me', 'password'] and method == 'POST':
+            return self.change_own_password()
+        if seg and seg[0] == 'doc' and len(seg) == 3:
+            return self.doc(method, seg[1], seg[2])
+        if seg and seg[0] == 'users':
+            return self.users(method, seg)
+        if seg == ['log'] and method == 'GET':
+            self.need('admin')
+            c = conn()
+            rows = [dict(r) for r in c.execute('SELECT ts,username,action,detail FROM log ORDER BY id DESC LIMIT 200')]
+            c.close()
+            return self.reply({'log': rows})
+        if seg == ['backups']:
+            self.need('admin')
+            if method == 'POST':
+                name = make_backup(manual=True)
+                u = self.current_user()
+                c = conn()
+                audit(c, u['username'], 'backup', name)
+                c.commit()
+                c.close()
+                return self.reply({'ok': True, 'name': name, 'backups': list_backups()})
+            return self.reply({'backups': list_backups(), 'extra': CFG.get('backup_dir') or ''})
+        if seg == ['backup'] and method == 'GET':
+            self.need('admin')
+            return self.download_backup()
+        raise ApiError(404, 'Not found.')
+
+    def login(self):
+        d = self.body()
+        ip = self.client_address[0]
+        if too_many(ip):
+            raise ApiError(429, 'Too many attempts. Wait a few minutes and try again.', 'auth/too-many-requests')
+        u = norm_user(d.get('username'))
+        pw = str(d.get('password') or '')
+        c = conn()
+        try:
+            r = c.execute('SELECT * FROM users WHERE username=?', (u,)).fetchone()
+            good = check_pw(pw, r['pw'] if r else DUMMY) and r is not None and r['role'] != 'disabled'
+            if not good:
+                note_fail(ip)
+                audit(c, u[:32], 'login failed', ip)
+                c.commit()
+                raise ApiError(401, 'Wrong username or password.', 'auth/invalid-credential')
+            clear_fail(ip)
+            token = secrets.token_urlsafe(32)
+            th = hashlib.sha256(token.encode()).hexdigest()
+            c.execute('DELETE FROM sessions WHERE expires < ?', (now(),))
+            c.execute('INSERT INTO sessions(th,username,expires) VALUES(?,?,?)', (th, u, now() + int(CFG['session_hours']) * 3600))
+            c.execute('UPDATE users SET last_login=? WHERE username=?', (now(), u))
+            audit(c, u, 'login', ip)
+            c.commit()
+        finally:
+            c.close()
+        ck = '%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Strict' % (COOKIE, token, int(CFG['session_hours']) * 3600)
+        return self.reply({'username': u, 'name': r['name'], 'role': r['role']}, headers={'Set-Cookie': ck})
+
+    def change_own_password(self):
+        u = self.need()
+        d = self.body()
+        old, new = str(d.get('old') or ''), str(d.get('new') or '')
+        if len(new) < 8:
+            raise ApiError(400, 'New password must be at least 8 characters.')
+        c = conn()
+        try:
+            r = c.execute('SELECT pw FROM users WHERE username=?', (u['username'],)).fetchone()
+            if not check_pw(old, r['pw']):
+                raise ApiError(400, 'Current password is wrong.')
+            c.execute('UPDATE users SET pw=? WHERE username=?', (hash_pw(new), u['username']))
+            c.execute('DELETE FROM sessions WHERE username=? AND th<>?', (u['username'], u['th']))
+            audit(c, u['username'], 'password changed', '')
+            c.commit()
+        finally:
+            c.close()
+        return self.reply({'ok': True})
+
+    def doc(self, method, coll, ident):
+        if not (DOC_RE.match(coll) and DOC_RE.match(ident)):
+            raise ApiError(400, 'Bad request.')
+        u = self.need()
+        path = coll + '/' + ident
+        write = method in ('PUT', 'POST')
+        if not role_can(u['role'], coll, ident, u, write):
+            raise ApiError(403, 'You do not have permission to do that.')
+        c = conn()
+        try:
+            if method in ('GET', 'HEAD'):
+                if coll == 'users':
+                    r = c.execute('SELECT username,name,role FROM users WHERE username=?', (ident,)).fetchone()
+                    return self.reply({'exists': bool(r), 'data': dict(r) if r else None, 'rev': 0})
+                r = c.execute('SELECT data,rev FROM docs WHERE path=?', (path,)).fetchone()
+                return self.reply({'exists': bool(r), 'data': json.loads(r['data']) if r else None, 'rev': r['rev'] if r else 0})
+            if method == 'PUT':
+                d = self.body()
+                data = d.get('data')
+                if not isinstance(data, dict):
+                    raise ApiError(400, 'Bad request.')
+                c.execute('BEGIN IMMEDIATE')
+                r = c.execute('SELECT data,rev FROM docs WHERE path=?', (path,)).fetchone()
+                if r and d.get('merge'):
+                    cur = json.loads(r['data'])
+                    cur.update(data)
+                    data = cur
+                raw = json.dumps(data, separators=(',', ':'))
+                if len(raw) > MAX_BODY:
+                    raise ApiError(413, 'That is too large to save.')
+                rev = (r['rev'] if r else 0) + 1
+                c.execute('INSERT OR REPLACE INTO docs(path,data,rev,updated,updated_by) VALUES(?,?,?,?,?)',
+                          (path, raw, rev, now(), u['username']))
+                audit(c, u['username'], 'save', path)
+                c.commit()
+                return self.reply({'ok': True, 'rev': rev})
+        finally:
+            c.close()
+        raise ApiError(405, 'Not allowed.')
+
+    def users(self, method, seg):
+        u = self.need('admin')
+        c = conn()
+        try:
+            if len(seg) == 1 and method == 'GET':
+                rows = [dict(r) for r in c.execute('SELECT username,name,role,created,last_login FROM users ORDER BY username')]
+                return self.reply({'users': rows})
+            if len(seg) == 1 and method == 'POST':
+                d = self.body()
+                name_ = norm_user(d.get('username'))
+                if not USER_RE.match(name_):
+                    raise ApiError(400, 'Username: 2-32 letters, numbers, dot, dash or underscore.')
+                full = str(d.get('name') or '').strip()[:80] or name_
+                role = d.get('role')
+                pw = str(d.get('password') or '')
+                if role not in ROLES:
+                    raise ApiError(400, 'Choose a role.')
+                if len(pw) < 8:
+                    raise ApiError(400, 'Password must be at least 8 characters.')
+                if c.execute('SELECT 1 FROM users WHERE username=?', (name_,)).fetchone():
+                    raise ApiError(409, 'That username is already taken.')
+                c.execute('INSERT INTO users(username,name,role,pw,created) VALUES(?,?,?,?,?)', (name_, full, role, hash_pw(pw), now()))
+                audit(c, u['username'], 'user added', '%s (%s)' % (name_, role))
+                c.commit()
+                return self.reply({'ok': True})
+            if len(seg) == 2 and method in ('PATCH', 'DELETE'):
+                target = norm_user(seg[1])
+                r = c.execute('SELECT * FROM users WHERE username=?', (target,)).fetchone()
+                if not r:
+                    raise ApiError(404, 'No such user.')
+                admins = c.execute("SELECT COUNT(*) FROM users WHERE role='admin'").fetchone()[0]
+                if method == 'DELETE':
+                    if target == u['username']:
+                        raise ApiError(400, 'You cannot delete your own account.')
+                    if r['role'] == 'admin' and admins <= 1:
+                        raise ApiError(400, 'Cannot delete the last administrator.')
+                    c.execute('DELETE FROM users WHERE username=?', (target,))
+                    c.execute('DELETE FROM sessions WHERE username=?', (target,))
+                    audit(c, u['username'], 'user deleted', target)
+                    c.commit()
+                    return self.reply({'ok': True})
+                d = self.body()
+                name_ = str(d.get('name') if d.get('name') is not None else r['name']).strip()[:80] or r['name']
+                role = d.get('role') if d.get('role') is not None else r['role']
+                if role not in ROLES:
+                    raise ApiError(400, 'Choose a role.')
+                if r['role'] == 'admin' and role != 'admin' and admins <= 1:
+                    raise ApiError(400, 'There must be at least one administrator.')
+                pwhash = r['pw']
+                changed_pw = False
+                if d.get('password'):
+                    if len(str(d['password'])) < 8:
+                        raise ApiError(400, 'Password must be at least 8 characters.')
+                    pwhash = hash_pw(str(d['password']))
+                    changed_pw = True
+                c.execute('UPDATE users SET name=?,role=?,pw=? WHERE username=?', (name_, role, pwhash, target))
+                if changed_pw or role == 'disabled':
+                    c.execute('DELETE FROM sessions WHERE username=?', (target,))
+                audit(c, u['username'], 'user edited', '%s role=%s%s' % (target, role, ' +password' if changed_pw else ''))
+                c.commit()
+                return self.reply({'ok': True})
+        finally:
+            c.close()
+        raise ApiError(404, 'Not found.')
+
+    def download_backup(self):
+        os.makedirs(BK, exist_ok=True)
+        tmp = os.path.join(BK, '_download.tmp')
+        src = sqlite3.connect(DB)
+        out = sqlite3.connect(tmp)
+        try:
+            src.backup(out)
+        finally:
+            out.close()
+            src.close()
+        try:
+            with open(tmp, 'rb') as f:
+                raw = f.read()
+        finally:
+            os.remove(tmp)
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/octet-stream')
+        self.send_header('Content-Length', str(len(raw)))
+        self.send_header('Content-Disposition', 'attachment; filename="tmo-backup-%s.db"' % datetime.date.today().isoformat())
+        self.send_header('Cache-Control', 'no-store')
+        self.end_headers()
+        self.wfile.write(raw)
+
+
+# --------------------------------------------------------------------- CLI
+def ask_password(prompt='Password (at least 8 characters): '):
+    while True:
+        try:
+            p1 = getpass.getpass(prompt)
+            p2 = getpass.getpass('Type it again: ')
+        except Exception:
+            p1 = input(prompt)
+            p2 = input('Type it again: ')
+        if len(p1) < 8:
+            print('Too short. Use at least 8 characters.')
+        elif p1 != p2:
+            print("They don't match. Try again.")
+        else:
+            return p1
+
+
+def add_user(username, role='staff', full=None):
+    username = norm_user(username)
+    if not USER_RE.match(username):
+        print('Username: 2-32 letters, numbers, dot, dash or underscore.')
+        return False
+    if role not in ROLES:
+        print('Role must be one of:', ', '.join(ROLES))
+        return False
+    c = conn()
+    if c.execute('SELECT 1 FROM users WHERE username=?', (username,)).fetchone():
+        print('That username already exists.')
+        c.close()
+        return False
+    full = full or input('Full name (shown on screen) [%s]: ' % username).strip() or username
+    pw = ask_password()
+    c.execute('INSERT INTO users(username,name,role,pw,created) VALUES(?,?,?,?,?)', (username, full, role, hash_pw(pw), now()))
+    audit(c, 'console', 'user added', '%s (%s)' % (username, role))
+    c.commit()
+    c.close()
+    print('Account created:', username, '(%s)' % role)
+    return True
+
+
+def first_run():
+    print('\n=== First-time setup: create the administrator account ===')
+    while True:
+        u = input('Admin username [admin]: ').strip() or 'admin'
+        if add_user(u, 'admin'):
+            break
+    print()
+
+
+def lan_ips():
+    ips = set()
+    try:
+        for ip in socket.gethostbyname_ex(socket.gethostname())[2]:
+            ips.add(ip)
+    except Exception:
+        pass
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(('10.255.255.255', 1))
+        ips.add(s.getsockname()[0])
+        s.close()
+    except Exception:
+        pass
+    return sorted(i for i in ips if not i.startswith('127.'))
+
+
+def cli(args):
+    cmd = args[0]
+    if cmd == 'adduser' and len(args) >= 2:
+        add_user(args[1], args[2] if len(args) > 2 else 'staff')
+    elif cmd == 'passwd' and len(args) >= 2:
+        u = norm_user(args[1])
+        c = conn()
+        if not c.execute('SELECT 1 FROM users WHERE username=?', (u,)).fetchone():
+            print('No such user.')
+        else:
+            c.execute('UPDATE users SET pw=? WHERE username=?', (hash_pw(ask_password('New password: ')), u))
+            c.execute('DELETE FROM sessions WHERE username=?', (u,))
+            c.commit()
+            print('Password changed.')
+        c.close()
+    elif cmd == 'users':
+        c = conn()
+        for r in c.execute('SELECT username,name,role FROM users ORDER BY username'):
+            print('%-20s %-10s %s' % (r['username'], r['role'], r['name']))
+        c.close()
+    elif cmd == 'backup':
+        print('Backup saved:', make_backup(manual=True))
+    else:
+        print(__doc__)
+
+
+def main():
+    args = sys.argv[1:]
+    init_db()
+    if args:
+        return cli(args)
+    c = conn()
+    nusers = c.execute('SELECT COUNT(*) FROM users').fetchone()[0]
+    c.close()
+    if nusers == 0:
+        if sys.stdin and sys.stdin.isatty():
+            first_run()
+        else:
+            print('No accounts yet. Double-click serve.bat once and follow the questions to create the first administrator.')
+    port = int(CFG['port'])
+    try:
+        httpd = ThreadingHTTPServer(('0.0.0.0', port), functools.partial(H, directory=ROOT))
+    except OSError as e:
+        print('Could not start on port %d: %s' % (port, e))
+        print('Is the server already running in another window? Close it and try again.')
+        sys.exit(1)
+    httpd.daemon_threads = True
+    threading.Thread(target=backup_loop, daemon=True).start()
+    print('TMO Cuyo Admin Hub is running.  (Keep this window open; close it to stop.)')
+    print('  On this PC:        http://localhost:%d/' % port)
+    for ip in lan_ips():
+        print('  Other devices:     http://%s:%d/' % (ip, port))
+    print('  Data file:         %s' % DB)
+    print('  Backups:           %s%s' % (BK, ('  +  ' + CFG['backup_dir']) if CFG.get('backup_dir') else ''))
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print('\nStopped.')
+
+
+if __name__ == '__main__':
+    main()

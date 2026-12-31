@@ -251,7 +251,7 @@ const MODULES = [
   {t:'Passenger Board',      d:'See the public ferry board',                  i:'🧭', c:'--teal',   href:'index.html'},
   {t:'AI Assistant',         d:'AI helper for schedules and documents',       i:'✨', c:'--cyan',   href:null},
 ];
-const ACCOUNT = [{t:'Manage Users',i:'👥'},{t:'Activity Logs',i:'🕘'}];
+const ACCOUNT = [{t:'Users & Backup',i:'👥',href:'users.html'},{t:'Activity Log',i:'🕘',href:'users.html#activity'}];
 
 const link = m => m.href || '#';
 const item = m => `<a href="${link(m)}"><span class="ic">${m.i}</span>${m.t}${m.href?'':'<span class="soon">SOON</span>'}</a>`;
@@ -261,7 +261,7 @@ document.getElementById('nav').innerHTML =
   '<div class="sec">Daily office work</div>' + daily.map(item).join('') +
   '<div class="sec">Port modules</div>' + port.map(item).join('') +
   '<div class="sec">Account</div>' +
-  ACCOUNT.map(m => `<a href="#"><span class="ic">${m.i}</span>${m.t}<span class="soon">SOON</span></a>`).join('');
+  ACCOUNT.map(item).join('');
 const card = m => `<a class="card${m.href?'':' disabled'}" style="--c:var(${m.c})" href="${link(m)}">${m.href?'':'<span class="badge">SOON</span>'}
      <div class="ico">${m.i}</div><div><h3>${m.t}</h3><p>${m.d}</p></div></a>`;
 document.getElementById('gridDaily').innerHTML = daily.map(card).join('');

@@ -6,8 +6,12 @@ const CFG={apiKey:"AIzaSyA3ix9PAsO3HzCP6eMJiXpDCMaNH4RraVY",authDomain:"biyahe-e
 const DOMAIN='tmocuyo.app',BASE='https://www.gstatic.com/firebasejs/10.12.2/';
 let initP=null,sessP=null;
 const load=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not reach the sign-in service. Check your internet connection.'));document.head.appendChild(s)});
+/* Served by the office PC's server.py?  Then sign-in and data live on that PC (localfb.js) and Firebase is not used. */
+const isLocal=()=>fetch('api/ping',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>!!(j&&j.local)).catch(()=>false);
+let MODE='firebase';
 function init(){return initP||(initP=(async()=>{
-  await load(BASE+'firebase-app-compat.js');await Promise.all([load(BASE+'firebase-firestore-compat.js'),load(BASE+'firebase-auth-compat.js')]);
+  if(await isLocal()){MODE='local';await load('localfb.js')}
+  else{await load(BASE+'firebase-app-compat.js');await Promise.all([load(BASE+'firebase-firestore-compat.js'),load(BASE+'firebase-auth-compat.js')])}
   if(!firebase.apps.length)firebase.initializeApp(CFG);return {auth:firebase.auth(),db:firebase.firestore()}})())}
 const emailOf=id=>{id=String(id||'').trim();return id.includes('@')?id:id.toLowerCase()+'@'+DOMAIN};
 async function login(id,pw){const {auth}=await init();return auth.signInWithEmailAndPassword(emailOf(id),pw)}
@@ -23,5 +27,5 @@ function session(){return sessP||(sessP=(async()=>{
   const {auth,db}=await init();const u=await firstUser(auth);
   if(!u){const here=location.pathname.split('/').pop();location.replace('login.html'+(here&&here!=='login.html'?'?next='+encodeURIComponent(here):''));return new Promise(()=>{})}
   return {user:u,profile:await profile(db,u),db,auth}})())}
-return {init,login,logout,session,emailOf};
+return {init,login,logout,session,emailOf,get mode(){return MODE}};
 })();

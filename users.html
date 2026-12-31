@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Users & Backup · TMO Cuyo</title><meta name="theme-color" content="#050B2E">
+<link rel="stylesheet" href="shell.css"></head><body>
+<script src="auth.js"></script>
+<script src="shell.js"></script>
+<script>
+const {esc,modal,closeModal,toast,fmtDate}=TMO,$=TMO.$;
+const ROLE_TXT={admin:'Administrator: everything, plus managing users',staff:'Staff: can add and edit records',viewer:'Viewer: can only look and print',disabled:'Disabled: cannot sign in'};
+const isAdmin=()=>TMO.user&&TMO.user.role==='admin';
+const dt=t=>t?new Date(t*1000).toLocaleString('en-PH'):'never';
+async function api(m,u,b){let r;try{r=await fetch(u,{method:m,credentials:'same-origin',headers:{'Content-Type':'application/json','X-TMO':'1'},body:b?JSON.stringify(b):undefined})}catch(e){throw new Error('Cannot reach the server.')}
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('Error '+r.status));return j}
+const msg=(t,ok)=>`<div class="sub" style="color:var(${ok?'--green':'--pink'});font-weight:600">${esc(t)}</div>`;
+function guard(el){
+  if(TMOAuth.mode!=='local'){el.innerHTML='<div class="box empty">This page works when the hub runs on the office server PC. Accounts for this copy are managed in the Firebase console.</div>';return true}
+  if(!isAdmin()){el.innerHTML='<div class="box empty">🔒 Only an administrator can open this tab.</div>';return true}
+  return false}
+
+/* ---- Users ---- */
+async function usersTab(el){
+  if(guard(el))return;
+  el.innerHTML='<div class="sub">Loading…</div>';
+  let list;try{list=(await api('GET','api/users')).users}catch(e){el.innerHTML=msg(e.message);return}
+  el.innerHTML=`<div class="bar"><div class="grow"><h2>Staff accounts</h2><div class="sub">Staff sign in with their username and password on any device in the office.</div></div><button class="btn" onclick="userForm()">＋ Add user</button></div>
+   <div class="box"><table><tr><th>Username</th><th>Name</th><th>Role</th><th>Last sign-in</th><th></th></tr>
+   ${list.map(u=>`<tr><td class="m">${esc(u.username)}</td><td>${esc(u.name)}</td><td><span class="st ${u.role==='admin'?'approved':u.role==='disabled'?'disapproved':u.role==='staff'?'pending':'draft'}">${esc(u.role)}</span></td><td>${dt(u.last_login)}</td>
+   <td style="white-space:nowrap"><button class="btn s sm" onclick='userForm(${JSON.stringify(u)})'>Edit</button> <button class="btn s sm" onclick="delUser('${esc(u.username)}')">✕</button></td></tr>`).join('')}</table></div>
+   <div class="sub" style="margin-top:8px">${Object.values(ROLE_TXT).map(esc).join(' · ')}</div>`;
+}
+function userForm(u){const edit=!!u;u=u||{role:'staff'};
+  modal(`<h3><span>${edit?'Edit '+esc(u.username):'Add user'}</span><button onclick="closeModal()">✕</button></h3>
+   <div class="f c2"><div><label>Username</label><input id="u-n" value="${esc(u.username||'')}" ${edit?'disabled':''} placeholder="e.g. maria" autocomplete="off"></div>
+   <div><label>Full name</label><input id="u-f" value="${esc(u.name||'')}"></div>
+   <div><label>Role</label><select id="u-r">${Object.keys(ROLE_TXT).map(r=>`<option value="${r}" ${u.role===r?'selected':''}>${esc(ROLE_TXT[r])}</option>`).join('')}</select></div>
+   <div><label>${edit?'New password (leave empty to keep)':'Password (8+ characters)'}</label><input id="u-p" type="text" autocomplete="off"></div></div>
+   <div id="u-e"></div><div class="acts"><button class="btn" onclick="saveUser('${edit?esc(u.username):''}')">Save</button><button class="btn s" onclick="closeModal()">Cancel</button></div>`)}
+async function saveUser(name){
+  const b={name:$('u-f').value.trim(),role:$('u-r').value};if($('u-p').value)b.password=$('u-p').value;
+  try{if(name)await api('PATCH','api/users/'+encodeURIComponent(name),b);else{b.username=$('u-n').value;await api('POST','api/users',b)}
+   closeModal();toast('Saved ✓');TMO.refresh()}catch(e){$('u-e').innerHTML=msg(e.message)}}
+async function delUser(n){if(!confirm('Delete the account "'+n+'"? Their records stay; they just cannot sign in.'))return;
+  try{await api('DELETE','api/users/'+encodeURIComponent(n));toast('Deleted');TMO.refresh()}catch(e){alert(e.message)}}
+
+/* ---- my password ---- */
+function pwTab(el){
+  if(TMOAuth.mode!=='local'){guard(el);return}
+  el.innerHTML=`<h2>Change my password</h2><div class="sub">Signed in as <b>${esc(TMO.user?.name||'')}</b>.</div>
+   <div class="box" style="max-width:420px"><label>Current password</label><input id="o" type="password" autocomplete="current-password">
+   <label>New password (8+ characters)</label><input id="n1" type="password" autocomplete="new-password"><label>Type the new password again</label><input id="n2" type="password" autocomplete="new-password">
+   <div id="pe" style="margin-top:8px"></div><div class="acts"><button class="btn" onclick="changePw()">Change password</button></div></div>`}
+async function changePw(){
+  if($('n1').value!==$('n2').value){$('pe').innerHTML=msg("The new passwords don't match.");return}
+  try{await api('POST','api/me/password',{old:$('o').value,new:$('n1').value});$('pe').innerHTML=msg('Password changed ✓',true);['o','n1','n2'].forEach(i=>$(i).value='')}catch(e){$('pe').innerHTML=msg(e.message)}}
+
+/* ---- activity ---- */
+async function logTab(el){
+  if(guard(el))return;el.innerHTML='<div class="sub">Loading…</div>';
+  try{const l=(await api('GET','api/log')).log;
+   el.innerHTML=`<h2>Activity log</h2><div class="sub">The latest 200 sign-ins and saves (who and when, not the content).</div><div class="box"><table><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr>
+   ${l.map(r=>`<tr><td>${dt(r.ts)}</td><td>${esc(r.username)}</td><td>${esc(r.action)}</td><td>${esc(r.detail)}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">Nothing yet.</td></tr>'}</table></div>`}
+  catch(e){el.innerHTML=msg(e.message)}}
+
+/* ---- backup ---- */
+async function backupTab(el){
+  if(guard(el))return;el.innerHTML='<div class="sub">Loading…</div>';
+  try{const r=await api('GET','api/backups');
+   el.innerHTML=`<div class="bar"><div class="grow"><h2>Backups</h2><div class="sub">All office data is in one file on the server PC. A backup is made automatically every day${r.extra?' and also copied to <b>'+esc(r.extra)+'</b>':''}. The last 60 days are kept.</div></div>
+   <button class="btn" onclick="backupNow()">💾 Back up now</button> <a class="btn s" href="api/backup">⬇ Download a copy</a></div>
+   <div class="box"><table><tr><th>File</th><th>When</th><th class="r">Size</th></tr>${r.backups.map(b=>`<tr><td class="m">${esc(b.name)}</td><td>${dt(b.time)}</td><td class="r">${(b.size/1024).toFixed(0)} KB</td></tr>`).join('')||'<tr><td colspan="3" class="empty">No backups yet. The first one is made automatically.</td></tr>'}</table></div>
+   <div class="box"><b>Keep a copy somewhere else too.</b> If this PC's disk fails, backups on the same disk are lost. Click “Download a copy” now and then and save it on a USB drive, or put a drive folder (like <code>D:\\TMO-Backups</code>) in the <code>backup_dir</code> line of <code>config.json</code>.<br><br>
+   <b>To restore:</b> close the server window, copy a backup file over <code>data\\tmo.db</code>, delete <code>tmo.db-wal</code> and <code>tmo.db-shm</code> if they exist, and start the server again.</div>`}
+  catch(e){el.innerHTML=msg(e.message)}}
+async function backupNow(){try{await api('POST','api/backups');toast('Backup saved ✓');TMO.refresh()}catch(e){alert(e.message)}}
+
+TMO.page({mod:'users',title:'Users & Backup',tabs:[{id:'users',label:'Users',render:usersTab},{id:'password',label:'My password',render:pwTab},{id:'activity',label:'Activity log',render:logTab},{id:'backup',label:'Backup',render:backupTab}]});
+</script></body></html>
