@@ -219,6 +219,8 @@ main{flex:1;min-width:0;padding:28px 32px 60px;max-width:1500px}
 
   <div class="sech">Daily office work</div>
   <section class="grid" id="gridDaily" style="margin-bottom:28px"></section>
+  <div class="sech">TMO Finance <a href="finance.html" style="font-size:12px;margin-left:10px;color:var(--act2,#8fa2ff)">Open TMO Finance →</a></div>
+  <section class="grid" id="gridFin" style="margin-bottom:28px"></section>
   <div class="sech">Port modules</div>
   <section class="grid" id="grid"></section>
 </main>
@@ -231,17 +233,18 @@ const MODULES = [
   /* group:'daily' => shown under 'Daily office work' */
   {g:'daily',t:'Purchase Requests',   d:'Prepare, route and track PRs',               i:'🛒', c:'--pink',   href:'pr.html'},
   {g:'daily',t:'Requisition & Issue Slips', d:'RIS for supplies and materials',       i:'📝', c:'--yellow', href:null},
-  {g:'daily',t:'DAC Labels',          d:'Print Daily Abstract of Collection labels from the iPorts PDF', i:'🏷️', c:'--yellow', href:'dac-labels.html'},
   {g:'daily',t:'Job Orders',          d:'Repair and maintenance requests',            i:'🛠️', c:'--orange', href:null},
   {g:'daily',t:'Travel Orders',       d:'Official travel and trip tickets',           i:'🧳', c:'--teal',   href:null},
   {g:'daily',t:'Incoming / Outgoing Documents', d:'Log, route and track office mail', i:'📨', c:'--blue',   href:null},
+  /* group:'fin' => shown under 'TMO Finance' */
+  {g:'fin',t:'DAC Labels',          d:'Print Daily Abstract of Collection labels from the iPorts PDF', i:'🏷️', c:'--yellow', href:'dac-labels.html'},
+  {g:'fin',t:'Budget Monitoring',    d:'Downloads, liquidation, reconciliation',      i:'💰', c:'--green',  href:'budget.html'},
+  {g:'fin',t:'Terminal Fees & Dues', d:'Collections, port dues and billing',          i:'🧾', c:'--teal',   href:null},
   {t:'Vessel Schedule',      d:'Arrivals, departures and trip status',        i:'⛴️', c:'--blue',   href:'admin.html#panel-trips'},
   {t:'Port Advisory',        d:'Suspensions & push notifications',            i:'📢', c:'--pink',   href:'admin.html#panel-advisory'},
   {t:'Weather Map',          d:'Wind, swell and sea conditions',              i:'🌊', c:'--purple', href:'weather.html'},
   {t:'Passenger Manifest',   d:'Passenger counts per voyage',                 i:'🧾', c:'--green',  href:null},
   {t:'Cargo Monitoring',     d:'Cargo in and out of the terminal',            i:'📦', c:'--yellow', href:null},
-  {t:'Budget Monitoring',    d:'Downloads, liquidation, reconciliation',      i:'💰', c:'--green',  href:'budget.html'},
-  {t:'Terminal Fees & Dues', d:'Collections, port dues and billing',          i:'💰', c:'--teal',   href:null},
   {t:'Permits & Clearances', d:'Vessel & operator permits, berthing',         i:'📜', c:'--orange', href:null},
   {t:'Port Safety & Security', d:'Incident reports and inspections',          i:'🛡️', c:'--pink',   href:null},
   {t:'Personnel (HR Files)', d:'Masterlist, leave credits, leave applications', i:'🪪', c:'--blue',   href:'hr.html'},
@@ -255,16 +258,18 @@ const ACCOUNT = [{t:'Users & Backup',i:'👥',href:'users.html'},{t:'Activity Lo
 
 const link = m => m.href || '#';
 const item = m => `<a href="${link(m)}"><span class="ic">${m.i}</span>${m.t}${m.href?'':'<span class="soon">SOON</span>'}</a>`;
-const daily = MODULES.filter(m=>m.g==='daily'), port = MODULES.filter(m=>m.g!=='daily');
+const daily = MODULES.filter(m=>m.g==='daily'), fin = MODULES.filter(m=>m.g==='fin'), port = MODULES.filter(m=>!m.g);
 document.getElementById('nav').innerHTML =
   '<a class="on" href="tmo-hub.html"><span class="ic">▦</span>Dashboard</a>' +
   '<div class="sec">Daily office work</div>' + daily.map(item).join('') +
+  '<a href="finance.html" class="sec" style="display:block;text-decoration:none">TMO Finance ›</a>' + fin.map(item).join('') +
   '<div class="sec">Port modules</div>' + port.map(item).join('') +
   '<div class="sec">Account</div>' +
   ACCOUNT.map(item).join('');
 const card = m => `<a class="card${m.href?'':' disabled'}" style="--c:var(${m.c})" href="${link(m)}">${m.href?'':'<span class="badge">SOON</span>'}
      <div class="ico">${m.i}</div><div><h3>${m.t}</h3><p>${m.d}</p></div></a>`;
 document.getElementById('gridDaily').innerHTML = daily.map(card).join('');
+document.getElementById('gridFin').innerHTML = fin.map(card).join('');
 document.getElementById('grid').innerHTML = port.map(card).join('');
 
 let name = 'Administrator';

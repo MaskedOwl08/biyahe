@@ -1,7 +1,7 @@
 /* TMO Cuyo shared module shell: icon rail, header, tabs, storage (Firestore + offline fallback), print, modal */
 const TMO=(()=>{
 const FIREBASE_CONFIG={apiKey:"AIzaSyA3ix9PAsO3HzCP6eMJiXpDCMaNH4RraVY",authDomain:"biyahe-e4f9f.firebaseapp.com",projectId:"biyahe-e4f9f",appId:"1:422252815402:web:3aa2ad15743a4b71020f53"};
-const MODS=[['dash','▦','Dashboard','tmo-hub.html'],['pr','🛒','Purchase Requests','pr.html'],['hr','🪪','HR Files','hr.html'],['sp','🗄️','Supply & Property','sp.html'],['bd','💰','Budget Monitoring','budget.html'],['users','👥','Users & Backup','users.html']];
+const MODS=[['dash','▦','Dashboard','tmo-hub.html'],['pr','🛒','Purchase Requests','pr.html'],['hr','🪪','HR Files','hr.html'],['sp','🗄️','Supply & Property','sp.html'],['fin','🏦','TMO Finance','finance.html'],['bd','💰','Budget Monitoring','budget.html'],['users','👥','Users & Backup','users.html']];
 const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const peso=n=>'₱'+(+n||0).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});

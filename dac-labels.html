@@ -66,7 +66,7 @@
 <script>TMOAuth.session().then(function(s){if(s.profile&&["admin","staff","viewer"].indexOf(s.profile.role)>=0)document.body.classList.remove("locked");else location.replace("tmo-hub.html")}).catch(function(){location.replace("login.html?next=dac-labels.html")});</script>
 
 <div class="bar">
-  <a class="back" href="tmo-hub.html">← Hub</a>
+  <a class="back" href="finance.html">← TMO Finance</a> <a class="back" href="tmo-hub.html" style="font-weight:400">Hub</a>
   <label>Paper <select id="paper"><option value="folio">Folio / Long (8.5 x 13 in)</option><option value="a4">A4</option></select></label>
   <label>Label width (mm) <input type="number" id="w" value="215.9" step="0.1"></label>
   <label>Label height (mm) <input type="number" id="h" value="165.1" step="0.1"></label>
