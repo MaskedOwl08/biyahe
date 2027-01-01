@@ -55,7 +55,7 @@ details summary{cursor:pointer;color:var(--acc);margin-top:6px}
 <script>
 const K='recon.v1';
 let S=JSON.parse(localStorage.getItem(K)||'null')||{col:[],rem:[],rec:{}};
-S.abs=S.abs||null;S.cmp=S.cmp||{csv:null,mpos:null};
+S.abs=S.abs||null;S.cmp=S.cmp||{csv:null,mpos:null};S.cmp.manual=S.cmp.manual||null;
 let absQ='',opened=new Set(),tab='recon',flt={from:'',to:'',who:'',st:''};
 function dlg(msg,fields=[],o={}){return new Promise(res=>{
   const m=document.createElement('div');m.className='mdl';
@@ -186,8 +186,9 @@ function demo(){const d=n=>{const x=new Date();x.setDate(x.getDate()-n);return x
   A('col',d(0),'Ben','OR-201',3000);A('rem',d(0),'Ben','DEP-56',2800);
   A('col',d(1),'Ana','OR-099',1500);A('rem',d(1),'Ana','DEP-50',1600);
   A('col',d(1),'Ben','OR-198',900);save();tab='recon';view()}
-async function wipe(){if(await askOk('Erase ALL data? This cannot be undone.','Erase')){S={col:[],rem:[],rec:{},abs:null,cmp:{csv:null,mpos:null}};save();view()}}
+async function wipe(){if(await askOk('Erase ALL data? This cannot be undone.','Erase')){S={col:[],rem:[],rec:{},abs:null,cmp:{csv:null,mpos:null,manual:null}};save();view()}}
 
+const r2=n=>Math.round(n*100)/100;
 const CN={amount:'Amount',wharfage:'Wharfage',storage:'Storage',usage:'Usage',portDue:'Port Due',dockage:'Dockage',arrastre:'Arrastre',stevedorage:'Stevedorage',vat:'VAT',ewt:'EWT',others:'Excess/Others'};
 let absMsg='';
 function vAbs(){
@@ -251,6 +252,13 @@ async function importMpos(inp){const f=inp.files[0];if(!f)return;cmpMsg='Reading
     if(!rows.length)throw new Error('No invoice rows found.');
     S.cmp.mpos={file:f.name,at:new Date().toISOString(),rows:rows.map(r=>[r.inv,r.dt,r.user,r.primary,r.vat,r.code,r.rate,r.qty,r.status])};save();cmpMsg=''}
   catch(e){cmpMsg='Could not read the spreadsheet: '+e.message}view()}
+async function importManual(inp){const f=inp.files[0];if(!f)return;cmpMsg='Reading manual report…';view();
+  try{const K=await loadCmp();await loadScript('./vendor/xlsx.mini.min.js');
+    const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});const sh={};
+    ['RDC','BREAKDOWN (RDC)'].forEach(n=>{if(wb.Sheets[n])sh[n]=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true})});
+    const data=K.parseManual(sh);if(!data.rows.length)throw new Error('No invoice rows found on the RDC sheet.');
+    S.cmp.manual={file:f.name,at:new Date().toISOString(),data};save();cmpMsg=''}
+  catch(e){cmpMsg='Could not read the manual report: '+e.message}view()}
 function clearCmp(k){S.cmp[k]=null;save();view()}
 function vCmp(){
   const A=S.abs,C=S.cmp.csv,M=S.cmp.mpos;
@@ -259,6 +267,7 @@ function vCmp(){
    ${src('1. DACC report (PDF)',A&&{file:A.file,n:A.rows.length+' invoices'},`<button class="btn sec" style="width:auto" onclick="tab='abs';view()">Load in Abstract tab</button>`)}
    ${src('2. DACC report (CSV)',C&&{file:C.file,n:C.data.invoices.length+' invoices'},`<label class="btn sec" style="width:auto;cursor:pointer">Choose CSV<input type="file" accept=".csv,text/csv" hidden onchange="importCsvDacc(this)"></label>`,"clearCmp('csv')")}
    ${src('3. MPOS receipts (Excel)',M&&{file:M.file,n:M.rows.length+' invoices'},`<label class="btn sec" style="width:auto;cursor:pointer">Choose Excel<input type="file" accept=".xlsx,.xls" hidden onchange="importMpos(this)"></label>`,"clearCmp('mpos')")}
+   ${src('4. Manual collection report (Excel)',S.cmp.manual&&{file:S.cmp.manual.file,n:S.cmp.manual.data.rows.length+' invoice rows'},`<label class="btn sec" style="width:auto;cursor:pointer">Choose Excel<input type="file" accept=".xlsx,.xls" hidden onchange="importManual(this)"></label>`,"clearCmp('manual')")}
    ${cmpMsg?`<p class="mut">${esc(cmpMsg)}</p>`:''}`;
   if(!KM){if(C||M)loadCmp().then(()=>view());return h+'<p class="mut">Loading…</p>'}
   const K=KM,mp=M?hydrateMpos(M.rows):null;
@@ -299,7 +308,37 @@ function vCmp(){
       <div class="card" style="overflow-x:auto"><b>By day</b><table><tr><th>Day</th><th class="r">DACC</th><th class="r">MPOS</th><th class="r">Total</th></tr>${D.map(d=>`<tr><td>${d.day.slice(5)}</td><td class="r">${fmt(d.dacc)}<br><small class="mut">${d.dn}</small></td><td class="r">${fmt(d.mpos)}<br><small class="mut">${d.mn}</small></td><td class="r">${fmt(d.dacc+d.mpos)}</td></tr>`).join('')}
       <tr class="tot"><td>Total</td><td class="r">${fmt(T.dacc)}</td><td class="r">${fmt(T.mpos)}</td><td class="r">${fmt(T.dacc+T.mpos)}</td></tr></table></div>`}}
   else if(!C||!M)h+=`<p class="mut">Load all three sources to see the day-by-day comparison.</p>`;
+  if(S.cmp.manual&&C&&M)h+=manualSection(K,mp);
   return h}
+function manualSection(K,mp){
+  const man=S.cmp.manual.data,c=K.compareManual(man,S.cmp.csv.data,mp);
+  const I=(ok,t,b)=>`<div class="card chk"><span class="${ok?'ok':'bd'}">${ok?'✔':'✖'}</span><div style="min-width:0"><b>${t}</b><div class="mut">${b}</div></div></div>`;
+  const list=(a,f,n=5)=>`<ul style="margin:4px 0 0;padding-left:18px">${a.slice(0,n).map(x=>`<li>${f(x)}</li>`).join('')}</ul>`+(a.length>n?`<details><summary>Show all ${a.length}</summary><ul style="padding-left:18px">${a.slice(n).map(x=>`<li>${f(x)}</li>`).join('')}</ul></details>`:'');
+  const sn=x=>esc(x.si.replace('SI-TP37-','…'));
+  const grand=r2(c.manualRegular+c.manualMpos),exp=r2(S.cmp.csv.data.total+c.mposTotal);
+  let h=`<div class="card" style="overflow-x:auto"><b>Manual report vs sources</b><table><tr><th></th><th class="r">Manual</th><th class="r">Sources</th><th class="r">Diff</th></tr>
+   <tr><td>Regular (DACC)</td><td class="r">${fmt(c.manualRegular)}</td><td class="r">${fmt(c.daccRegular)}</td><td class="r ${diffCls(r2(c.manualRegular-c.daccRegular))}">${fmt(c.manualRegular-c.daccRegular)}</td></tr>
+   <tr><td>MPOS</td><td class="r">${fmt(c.manualMpos)}</td><td class="r">${fmt(c.mposTotal)}</td><td class="r ${diffCls(r2(c.manualMpos-c.mposTotal))}">${fmt(c.manualMpos-c.mposTotal)}</td></tr>
+   <tr class="tot"><td>Total</td><td class="r">${fmt(grand)}</td><td class="r">${fmt(exp)}</td><td class="r ${diffCls(r2(grand-exp))}">${fmt(grand-exp)}</td></tr></table>
+   <p class="mut" style="margin:6px 0 0">Manual totals come from the BREAKDOWN (RDC) sheet.</p></div>`;
+  // hints: an entry whose amount/payor equals a missing invoice is probably a mistyped SI number
+  const hint=x=>{const m=c.missing.find(y=>Math.abs(y.amt-x.manual)<0.011&&y.payor.replace(/\s+/g,'').toUpperCase()===x.payor.replace(/\s+/g,'').toUpperCase());
+    return m?` <b class="pos">Looks like ${esc(m.si.replace('SI-TP37-','…'))} typed as ${sn(x)}.</b>`:''};
+  const inv=!c.missing.length&&!c.extra.length&&!c.dupSi.length&&!c.amt.length&&!c.vat.length&&!c.date.length;
+  h+=I(inv,'Manual invoice list vs DACC',`${c.invoices} distinct SI numbers in the RDC sheet; DACC has ${S.cmp.csv.data.invoices.length}.`
+   +(c.missing.length?`<br><b>In DACC, not in manual (${c.missing.length}, ${fmt(c.missing.reduce((a,x)=>a+x.amt,0))}):</b>`+list(c.missing,x=>`${sn(x)} ${esc(x.payor)} ${fmt(x.amt)} (${x.date.slice(5)})`):'')
+   +(c.extra.length?`<br><b>In manual, not in DACC (${c.extra.length}):</b>`+list(c.extra,x=>`${sn(x)} ${esc(x.payor)} ${fmt(x.amt)} (row ${x.row})`):'')
+   +(c.dupSi.length?`<br><b>SI number entered twice (${c.dupSi.length}):</b>`+list(c.dupSi,x=>`${sn(x)} on rows ${x.rows.join(' and ')}`):'')
+   +(c.amt.length?`<br><b>Amount differs (${c.amt.length}):</b>`+list(c.amt,x=>`${sn(x)} row ${x.row} ${esc(x.payor)}: manual ${fmt(x.manual)}, DACC ${fmt(x.dacc)}.${hint(x)}`):'')
+   +(c.vat.length?`<br><b>VAT differs (${c.vat.length}):</b>`+list(c.vat,x=>`${sn(x)} row ${x.row}: manual ${fmt(x.manual)}, DACC ${fmt(x.dacc)}`):'')
+   +(c.date.length?`<br><b>Date differs (${c.date.length}):</b>`+list(c.date,x=>`${sn(x)}: manual ${x.manual}, DACC ${x.dacc}`):''));
+  h+=I(!c.coll.length,'Collector on each invoice',c.coll.length?`${c.coll.length} invoice(s) where the manual collector differs from the DACC cashier:`+list(c.coll,x=>`${sn(x)} ${esc(x.payor)} ${fmt(x.amt)}: manual ${esc(x.manual)}, DACC ${esc(x.dacc)}`):'Collector matches the DACC cashier on every invoice.');
+  h+=I(!c.regDiff.length,'Manual daily breakdown, regular receipts',c.regDiff.length?`Day and collector totals that differ from the DACC:`+list(c.regDiff,x=>`Dec ${x.day} ${esc(x.coll)}: manual ${fmt(x.manual)}, DACC ${fmt(x.dacc)} (${fmt(x.diff)})`,8):'Every day and collector total matches the DACC.');
+  const lastDay=c.mposLastDay?parseInt(c.mposLastDay.slice(8,10),10):0;
+  h+=I(!c.mposDiff.length,'Manual MPOS vs MPOS export',c.mposDiff.length?`Day and device totals that differ:`+list(c.mposDiff,x=>`Dec ${x.day} ${esc(x.series)}: manual ${fmt(x.manual)}, export ${fmt(x.mpos)} (${fmt(x.diff)})${x.mpos===0&&x.day>lastDay?' — the export has nothing after '+c.mposLastDay.slice(5):''}`,8):'Every day and device total matches the MPOS export.');
+  return h}
+
+
 function exportCmp(){const g=KM.byDayUser(S.cmp.csv.data,hydrateMpos(S.cmp.mpos.rows));
   const rows=[['day','cashier','dacc_invoices','dacc_total','mpos_receipts','mpos_total','combined'],...g.map(x=>[x.day,x.user,x.daccN,x.dacc,x.mposN,x.mpos,x.total])];
   saveText('compare-'+today()+'.csv',rows.map(r=>r.map(q).join(',')).join('\n'))}

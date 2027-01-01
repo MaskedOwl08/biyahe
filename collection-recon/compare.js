@@ -74,3 +74,51 @@ export function byDayUser(csv,mpos){
   csv.invoices.forEach(g=>{const e=get(g.date,userKey(g.user));e.dacc+=g.amt;e.daccN++});
   mpos.forEach(r=>{const e=get(r.day,userKey(r.user));e.mpos+=r.gross;e.mposN++});
   return [...m.values()].map(e=>({...e,dacc:r2(e.dacc),mpos:r2(e.mpos),total:r2(e.dacc+e.mpos)})).sort((a,b)=>a.day.localeCompare(b.day)||a.user.localeCompare(b.user))}
+
+/* ---------- Manual collection report (TMO workbook: sheets "RDC" and "BREAKDOWN (RDC)") ---------- */
+export const COLLECTOR_CODES={yapparconab:'ABY',aballarca:'RCAA',gernermjm:'MJMG'}; // login -> code used in the manual report
+const isoFromSerial=n=>new Date(Math.round((n-25569)*86400000)).toISOString().slice(0,10);
+const dateCell=v=>typeof v==='number'?isoFromSerial(v):v instanceof Date?v.toISOString().slice(0,10):'';
+export function parseManual(sheets){
+  const rdc=sheets['RDC'],bd=sheets['BREAKDOWN (RDC)'];
+  if(!rdc||!bd)throw new Error('Workbook needs sheets named "RDC" and "BREAKDOWN (RDC)". Is this the TMO collection report?');
+  const rows=[];
+  rdc.forEach((r,i)=>{
+    const series=String(r[1]||''),no=String(r[3]??'').trim();
+    if(!series.startsWith('SI-TP37')||!/^\d+$/.test(no))return;
+    rows.push({si:'SI-TP37-'+no.padStart(12,'0'),date:dateCell(r[0]),payor:String(r[5]||'').trim(),amt:r2(num(r[8])),vat:r2(num(r[9])),coll:String(r[21]||r[23]||'').trim(),row:i+1})});
+  const bdReg=[],bdMpos=[];let day=null;
+  bd.forEach((r,i)=>{
+    if(i<7)return;
+    if(typeof r[1]==='number'&&r[0]&&typeof r[0]==='string')day=r[1];
+    const s=String(r[2]||'');if(!day||!s)return;
+    if(s==='SI-TP37'){[[6,'RCAA'],[7,'ABY'],[8,'MJMG']].forEach(([c,n])=>bdReg.push({day,coll:n,amt:r2(num(r[c]))}))}
+    else if(/^SI-\d{4}$/.test(s))bdMpos.push({day,series:s,total:r2(num(r[9])),from:r[3],to:r[5]})});
+  return {rows,bdReg,bdMpos}}
+
+export function compareManual(man,csv,mposRows){
+  const M=new Map(),dupSi=[];
+  man.rows.forEach(r=>{if(M.has(r.si))dupSi.push({si:r.si,amt:r.amt,payor:r.payor,rows:[M.get(r.si).row,r.row]});else M.set(r.si,r)});
+  const C=new Map(csv.invoices.map(g=>[g.si,g]));
+  const missing=csv.invoices.filter(g=>!M.has(g.si)).map(g=>({si:g.si,date:g.date,amt:g.amt,payor:g.name}));
+  const extra=[...M.values()].filter(r=>!C.has(r.si));
+  const amt=[],vat=[],date=[],coll=[];
+  for(const [k,m] of M){const c=C.get(k);if(!c)continue;
+    if(Math.abs(m.amt-c.amt)>0.011)amt.push({si:k,manual:m.amt,dacc:c.amt,payor:m.payor,row:m.row});
+    if(Math.abs(m.vat-c.vat)>0.011)vat.push({si:k,manual:m.vat,dacc:c.vat,payor:m.payor,row:m.row});
+    if(m.date&&c.date&&m.date!==c.date)date.push({si:k,manual:m.date,dacc:c.date,payor:m.payor});
+    const want=COLLECTOR_CODES[userKey(c.user)];if(want&&m.coll&&m.coll!==want)coll.push({si:k,manual:m.coll,dacc:want+' ('+c.user+')',payor:m.payor,amt:c.amt})}
+  // daily breakdown: regular by day x collector vs DACC CSV
+  const ym=(csv.invoices[0]||{}).date||'';const dayOf=d=>parseInt(d.slice(8,10),10);
+  const reg=new Map();bdKey(reg,man.bdReg,'manual',r=>r.day+'|'+r.coll,r=>r.amt);
+  csv.invoices.forEach(g=>{const n=COLLECTOR_CODES[userKey(g.user)]||userKey(g.user);const e=reg.get(dayOf(g.date)+'|'+n)||reg.set(dayOf(g.date)+'|'+n,{manual:0,ref:0}).get(dayOf(g.date)+'|'+n);e.ref+=g.amt});
+  const regDiff=[...reg].map(([k,v])=>({day:+k.split('|')[0],coll:k.split('|')[1],manual:r2(v.manual),dacc:r2(v.ref),diff:r2(v.manual-v.ref)})).filter(x=>Math.abs(x.diff)>0.011).sort((a,b)=>a.day-b.day);
+  // MPOS: manual day x device vs MPOS export
+  const mp=new Map();bdKey(mp,man.bdMpos,'manual',r=>r.day+'|'+r.series,r=>r.total);
+  mposRows.forEach(r=>{const s=r.inv.slice(0,7),k=parseInt(r.day.slice(8,10),10)+'|'+s;const e=mp.get(k)||mp.set(k,{manual:0,ref:0}).get(k);e.ref+=r.gross});
+  const mposDiff=[...mp].map(([k,v])=>({day:+k.split('|')[0],series:k.split('|')[1],manual:r2(v.manual),mpos:r2(v.ref),diff:r2(v.manual-v.ref)})).filter(x=>Math.abs(x.diff)>0.011).sort((a,b)=>a.day-b.day);
+  const sum=a=>r2(a.reduce((s,x)=>s+x,0));
+  return {invoices:M.size,dupSi,missing,extra,amt,vat,date,coll,regDiff,mposDiff,
+    manualRegular:sum(man.bdReg.map(x=>x.amt)),manualMpos:sum(man.bdMpos.map(x=>x.total)),
+    listedRegular:sum([...M.values()].map(x=>x.amt)),daccRegular:csv.total,mposTotal:sum(mposRows.map(x=>x.gross)),ym,mposLastDay:mposRows.reduce((m,r)=>r.day>m?r.day:m,'')}}
+function bdKey(map,arr,f,key,val){arr.forEach(r=>{const k=key(r),e=map.get(k)||map.set(k,{manual:0,ref:0}).get(k);e[f]+=val(r)})}
