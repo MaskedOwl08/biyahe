@@ -89,11 +89,11 @@ export function parseManual(sheets){
     rows.push({si:'SI-TP37-'+no.padStart(12,'0'),date:dateCell(r[0]),payor:String(r[5]||'').trim(),amt:r2(num(r[8])),vat:r2(num(r[9])),coll:String(r[21]||r[23]||'').trim(),row:i+1})});
   const bdReg=[],bdMpos=[];let day=null;
   bd.forEach((r,i)=>{
-    if(i<7)return;
+    if(i<7)return;const row=i+1;
     if(typeof r[1]==='number'&&r[0]&&typeof r[0]==='string')day=r[1];
     const s=String(r[2]||'');if(!day||!s)return;
-    if(s==='SI-TP37'){[[6,'RCAA'],[7,'ABY'],[8,'MJMG']].forEach(([c,n])=>bdReg.push({day,coll:n,amt:r2(num(r[c]))}))}
-    else if(/^SI-\d{4}$/.test(s))bdMpos.push({day,series:s,total:r2(num(r[9])),from:r[3],to:r[5]})});
+    if(s==='SI-TP37'){[[6,'RCAA'],[7,'ABY'],[8,'MJMG']].forEach(([c,n])=>bdReg.push({day,coll:n,amt:r2(num(r[c])),row,col:'ABCDEFGHIJ'[c]}))}
+    else if(/^SI-\d{4}$/.test(s))bdMpos.push({day,series:s,total:r2(num(r[9])),from:r[3],to:r[5],row})});
   return {rows,bdReg,bdMpos}}
 
 export function compareManual(man,csv,mposRows){
@@ -107,16 +107,16 @@ export function compareManual(man,csv,mposRows){
     if(Math.abs(m.amt-c.amt)>0.011)amt.push({si:k,manual:m.amt,dacc:c.amt,payor:m.payor,row:m.row});
     if(Math.abs(m.vat-c.vat)>0.011)vat.push({si:k,manual:m.vat,dacc:c.vat,payor:m.payor,row:m.row});
     if(m.date&&c.date&&m.date!==c.date)date.push({si:k,manual:m.date,dacc:c.date,payor:m.payor});
-    const want=COLLECTOR_CODES[userKey(c.user)];if(want&&m.coll&&m.coll!==want)coll.push({si:k,manual:m.coll,dacc:want+' ('+c.user+')',payor:m.payor,amt:c.amt})}
+    const want=COLLECTOR_CODES[userKey(c.user)];if(want&&m.coll&&m.coll!==want)coll.push({si:k,manual:m.coll,dacc:want+' ('+c.user+')',want,payor:m.payor,amt:c.amt,row:m.row,date:c.date})}
   // daily breakdown: regular by day x collector vs DACC CSV
   const ym=(csv.invoices[0]||{}).date||'';const dayOf=d=>parseInt(d.slice(8,10),10);
   const reg=new Map();bdKey(reg,man.bdReg,'manual',r=>r.day+'|'+r.coll,r=>r.amt);
   csv.invoices.forEach(g=>{const mm=M.get(g.si)||{};const dt=g.date||mm.date||'';const n=(g.user?COLLECTOR_CODES[userKey(g.user)]||userKey(g.user):mm.coll)||'UNKNOWN';const k=(dt?dayOf(dt):0)+'|'+n;const e=reg.get(k)||reg.set(k,{manual:0,ref:0}).get(k);e.ref+=g.amt});
-  const regDiff=[...reg].map(([k,v])=>({day:+k.split('|')[0],coll:k.split('|')[1],manual:r2(v.manual),dacc:r2(v.ref),diff:r2(v.manual-v.ref)})).filter(x=>Math.abs(x.diff)>0.011).sort((a,b)=>a.day-b.day);
+  const regDiff=[...reg].map(([k,v])=>{const loc=man.bdReg.find(r=>r.day+'|'+r.coll===k)||{};return {day:+k.split('|')[0],coll:k.split('|')[1],manual:r2(v.manual),dacc:r2(v.ref),diff:r2(v.manual-v.ref),row:loc.row,col:loc.col}}).filter(x=>Math.abs(x.diff)>0.011).sort((a,b)=>a.day-b.day);
   // MPOS: manual day x device vs MPOS export
   const mp=new Map();bdKey(mp,man.bdMpos,'manual',r=>r.day+'|'+r.series,r=>r.total);
   mposRows.forEach(r=>{const s=r.inv.slice(0,7),k=parseInt(r.day.slice(8,10),10)+'|'+s;const e=mp.get(k)||mp.set(k,{manual:0,ref:0}).get(k);e.ref+=r.gross});
-  const mposDiff=[...mp].map(([k,v])=>({day:+k.split('|')[0],series:k.split('|')[1],manual:r2(v.manual),mpos:r2(v.ref),diff:r2(v.manual-v.ref)})).filter(x=>Math.abs(x.diff)>0.011).sort((a,b)=>a.day-b.day);
+  const mposDiff=[...mp].map(([k,v])=>{const loc=man.bdMpos.find(r=>r.day+'|'+r.series===k)||{};return {day:+k.split('|')[0],series:k.split('|')[1],manual:r2(v.manual),mpos:r2(v.ref),diff:r2(v.manual-v.ref),row:loc.row}}).filter(x=>Math.abs(x.diff)>0.011).sort((a,b)=>a.day-b.day);
   const sum=a=>r2(a.reduce((s,x)=>s+x,0));
   return {invoices:M.size,dupSi,missing,extra,amt,vat,date,coll,regDiff,mposDiff,
     manualRegular:sum(man.bdReg.map(x=>x.amt)),manualMpos:sum(man.bdMpos.map(x=>x.total)),
@@ -131,3 +131,23 @@ export function buildRef(pdfRows,csv){
   const invoices=pdfRows.map(r=>{const g=C.get(r.si);return {si:r.si,name:r.payor,amt:r2(r.amount),vat:r2(r.vat),date:g?g.date:'',user:g?g.user:'',inCsv:!!g}});
   return {invoices,total:r2(invoices.reduce((a,x)=>a+x.amt,0)),vat:r2(invoices.reduce((a,x)=>a+x.vat,0)),level:1,
     noDate:invoices.filter(x=>!x.date).length,missingInCsv:invoices.filter(x=>!x.inCsv)}}
+
+/* Every correction needed in the manual workbook, with sheet / row / column. */
+export function buildFixes(c,monthName='Dec'){
+  const P=n=>'₱'+n.toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const sh=x=>'SI '+x.slice(-5),nm=s=>String(s||'').replace(/\s+/g,'').toUpperCase();
+  const F=[],typoRows=new Set(),typoSi=new Set();
+  c.amt.forEach(x=>{const m=c.missing.find(y=>Math.abs(y.amt-x.manual)<0.011&&nm(y.payor)===nm(x.payor));
+    if(m){typoRows.add(x.row);typoSi.add(x.si);typoSi.add(m.si);F.push({sheet:'RDC',at:'row '+x.row,order:x.row,text:`SI number is wrong: change ${sh(x.si)} to ${sh(m.si)} (${x.payor}, ${P(x.manual)}).`})}
+    else F.push({sheet:'RDC',at:'row '+x.row,order:x.row,text:`Amount for ${sh(x.si)} (${x.payor}) should be ${P(x.dacc)}, not ${P(x.manual)}.`})});
+  c.vat.forEach(x=>{if(!typoRows.has(x.row))F.push({sheet:'RDC',at:'row '+x.row,order:x.row,text:`VAT for ${sh(x.si)} (${x.payor}) should be ${P(x.dacc)}, not ${P(x.manual)}.`})});
+  c.date.forEach(x=>F.push({sheet:'RDC',at:sh(x.si),order:0,text:`Date for ${sh(x.si)} (${x.payor}) should be ${x.dacc}, not ${x.manual}.`}));
+  c.missing.filter(m=>!typoSi.has(m.si)).forEach(m=>F.push({sheet:'RDC',at:'add row',order:1e9,text:`Invoice ${sh(m.si)} is missing: ${m.payor}, ${P(m.amt)}, dated ${m.date}.`}));
+  c.extra.forEach(x=>F.push({sheet:'RDC',at:'row '+x.row,order:x.row,text:`${sh(x.si)} (${x.payor}, ${P(x.amt)}) is not in the DACC. Check the SI number.`}));
+  c.dupSi.filter(d=>!typoSi.has(d.si)).forEach(d=>F.push({sheet:'RDC',at:'rows '+d.rows.join(' and '),order:d.rows[0],text:`SI number ${sh(d.si)} is entered twice (${d.payor}). Remove one or correct its number.`}));
+  const by={};c.coll.forEach(x=>{const k=x.manual+'>'+x.want+'|'+x.date;(by[k]=by[k]||[]).push(x)});
+  Object.values(by).forEach(a=>{const w=a[0];F.push({sheet:'RDC',at:'rows '+a.map(x=>x.row).sort((p,q)=>p-q).join(', '),order:a[0].row,text:`Collector is ${w.manual} but should be ${w.want} on ${w.date} (${a.map(x=>sh(x.si)).join(', ')}; ${P(a.reduce((t,x)=>t+x.amt,0))}).`})});
+  c.regDiff.forEach(x=>F.push({sheet:'BREAKDOWN (RDC)',at:x.row?`row ${x.row}, column ${x.col}`:`${monthName} ${x.day}`,order:x.row||0,text:`${monthName} ${x.day}, ${x.coll}: change ${P(x.manual)} to ${P(x.dacc)}.`}));
+  c.mposDiff.forEach(x=>F.push({sheet:'BREAKDOWN (RDC)',at:x.row?`row ${x.row}, column J`:`${monthName} ${x.day}`,order:x.row||0,text:`${monthName} ${x.day}, ${x.series}: change ${P(x.manual)} to ${P(x.mpos)} (the receipts add up to ${P(x.mpos)}).`}));
+  const order={'RDC':0,'BREAKDOWN (RDC)':1};
+  return F.sort((a,b)=>(order[a.sheet]-order[b.sheet])||a.order-b.order)}

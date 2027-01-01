@@ -37,7 +37,7 @@ th{color:var(--mut);font-weight:500;font-size:12px}
 .mut{color:var(--mut)}.neg{color:var(--bad)}.pos{color:var(--warn)}
 .detail td{background:#172033;font-size:12px;color:var(--mut)}tr.g{cursor:pointer}
 .dup{color:var(--warn)}
-@media print{nav,form,.row,header button,.x,.noprint{display:none!important}body{background:#fff;color:#000}.card{background:#fff;border-color:#999;color:#000}td,th{color:#000!important}.detail td{background:#fff}}
+@media print{body.printfix #app>*:not(#fixlist){display:none!important}nav,form,.row,header button,.x,.noprint{display:none!important}body{background:#fff;color:#000}.card{background:#fff;border-color:#999;color:#000}td,th{color:#000!important}.detail td{background:#fff}}
 .ok{color:var(--ok)}.bd{color:var(--bad)}
 .chk{display:flex;gap:10px;align-items:flex-start}.chk>span:first-child{font-size:20px;line-height:1.1}
 details summary{cursor:pointer;color:var(--acc);margin-top:6px}
@@ -342,7 +342,17 @@ function manualSection(K,mp,ref){
   h+=I(!c.regDiff.length,'Manual daily breakdown, regular receipts',c.regDiff.length?`Day and collector totals that differ from the DACC:`+list(c.regDiff,x=>`Dec ${x.day} ${esc(x.coll)}: manual ${fmt(x.manual)}, DACC ${fmt(x.dacc)} (${fmt(x.diff)})`,8):'Every day and collector total matches the DACC.');
   const lastDay=c.mposLastDay?parseInt(c.mposLastDay.slice(8,10),10):0;
   h+=I(!c.mposDiff.length,'Manual MPOS vs MPOS export',c.mposDiff.length?`Day and device totals that differ:`+list(c.mposDiff,x=>`Dec ${x.day} ${esc(x.series)}: manual ${fmt(x.manual)}, export ${fmt(x.mpos)} (${fmt(x.diff)})${x.mpos===0&&x.day>lastDay?' — the export has nothing after '+c.mposLastDay.slice(5):''}`,8):'Every day and device total matches the MPOS export.');
+  const fx=K.buildFixes(c);
+  h+=fx.length?`<div class="card" id="fixlist"><b>Fix list for the manual report (${fx.length})</b><p class="mut" style="margin:4px 0 8px">Make these changes in the workbook, then load it again to re-check.</p>
+    ${['RDC','BREAKDOWN (RDC)'].map(sn=>{const a=fx.filter(f=>f.sheet===sn);return a.length?`<div style="margin-top:8px"><b>Sheet “${sn}”</b>${a.map(f=>`<div style="display:flex;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)"><span>☐</span><div><span class="mut">${esc(f.at)}</span><br>${esc(f.text)}</div></div>`).join('')}</div>`:''}).join('')}
+    <div class="row noprint"><button class="btn sec" onclick="copyFixes()">Copy as text</button><button class="btn sec" onclick="printFixes()">Print</button></div></div>`
+   :I(true,'Fix list','Nothing to fix: the manual report agrees with the DACC and the MPOS receipts.');
   return h}
+function fixText(){const man=S.cmp.manual.data,ref=KM.buildRef(S.abs?S.abs.rows:null,S.cmp.csv?S.cmp.csv.data:null),c=KM.compareManual(man,ref,hydrateMpos(S.cmp.mpos.rows));
+  const fx=KM.buildFixes(c);let t='Fix list for the manual report ('+fx.length+')\n';
+  ['RDC','BREAKDOWN (RDC)'].forEach(sn=>{const a=fx.filter(f=>f.sheet===sn);if(a.length)t+='\nSheet "'+sn+'"\n'+a.map(f=>'[ ] '+f.at+': '+f.text).join('\n')+'\n'});return t}
+function copyFixes(){dlg('Select all and copy.',[{n:'t',l:'Fix list',t:'area',v:fixText()}],{cancel:false,ok:'Close',extra:'<button class="btn sec" type="button" data-copy>Copy</button>'})}
+function printFixes(){document.body.classList.add('printfix');try{window.print()}finally{setTimeout(()=>document.body.classList.remove('printfix'),500)}}
 
 
 function exportCmp(){const g=KM.byDayUser(KM.buildRef(S.abs?S.abs.rows:null,S.cmp.csv?S.cmp.csv.data:null),hydrateMpos(S.cmp.mpos.rows));
