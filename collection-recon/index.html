@@ -286,6 +286,25 @@ function vCmp(){
    ${C?`<tr><td>DACC CSV</td><td class="r">${C.data.invoices.length}</td><td class="r">${fmt(C.data.vat)}</td><td class="r">${fmt(C.data.total)}</td></tr>`:''}
    ${M?`<tr><td>MPOS Excel</td><td class="r">${mp.length}</td><td class="r">${fmt(mt.vat)}</td><td class="r">${fmt(mt.total)}</td></tr>`:''}
    ${ref&&M?`<tr class="tot"><td>${ref.level===1?'Level 1':'DACC'} + MPOS</td><td class="r">${ref.invoices.length+mp.length}</td><td class="r">${fmt(ref.vat+mt.vat)}</td><td class="r">${fmt(ref.total+mt.total)}</td></tr>`:''}</table></div>`;
+  // reconciliation check: step 1 DACC PDF = DACC CSV ; step 2 (DACC + MPOS) = Manual report
+  {const box=(ok,t,b)=>`<div class="card chk"><span class="${ok?'ok':'bd'}">${ok?'✔':'✖'}</span><div><b>${t}</b><div class="mut">${b}</div></div></div>`;
+   const dd=(d)=>Math.abs(d)<0.011?'no difference':(d>0?'over by ':'short by ')+fmt(Math.abs(d));
+   let step1ok=null;
+   if(A&&C){const dT=C.data.total-A.check.totals.amount,dC=C.data.invoices.length-A.rows.length,dV=C.data.vat-A.check.totals.vat;
+     step1ok=Math.abs(dT)<0.011&&dC===0;
+     h+=box(step1ok,'Step 1 · DACC PDF vs DACC CSV',
+       `PDF: ${A.rows.length} invoices, ${fmt(A.check.totals.amount)}<br>CSV: ${C.data.invoices.length} invoices, ${fmt(C.data.total)}<br>`
+       +(step1ok?'<b>Same total and same number of invoices.</b>':`<b>NOT the same: CSV is ${dd(dT)}${dC?` and has ${Math.abs(dC)} ${dC<0?'fewer':'more'} invoice(s)`:''}.</b> `+(Math.abs(dV)>=0.011?`VAT differs by ${fmt(Math.abs(dV))}. `:'')+'See the list of invoices below.<br><span class="mut">Fix this first. The manual-report check below uses the PDF (Level 1) as the correct figure.</span>'))}
+   if(ref&&M&&S.cmp.manual){
+     let c=null;try{c=K.compareManual(S.cmp.manual.data,ref,mp)}catch(e){}
+     if(c){const exp=ref.total+mt.total,man=c.manualRegular+c.manualMpos,d=man-exp,dR=c.manualRegular-ref.total,dM=c.manualMpos-mt.total,ok=Math.abs(d)<0.011;
+       h+=`<div class="card chk"><span class="${ok?'ok':'bd'}">${ok?'✔':'✖'}</span><div style="flex:1"><b>Step 2 · DACC + MPOS vs Manual report${step1ok===false?' <span class="mut">(DACC PDF and CSV differ, so this uses the PDF)</span>':''}</b>
+        <table style="margin:6px 0"><tr><th></th><th class="r">DACC (regular)</th><th class="r">+ MPOS</th><th class="r">= Total</th></tr>
+        <tr><td>Computer (${ref.level===1?'DACC PDF':'DACC CSV'} + MPOS Excel)</td><td class="r">${fmt(ref.total)}</td><td class="r">${fmt(mt.total)}</td><td class="r"><b>${fmt(exp)}</b></td></tr>
+        <tr><td>Manual report</td><td class="r">${fmt(c.manualRegular)}</td><td class="r">${fmt(c.manualMpos)}</td><td class="r"><b>${fmt(man)}</b></td></tr>
+        <tr class="tot"><td>Difference (manual − computer)</td><td class="r">${Math.abs(dR)<0.011?'–':fmt(dR)}</td><td class="r">${Math.abs(dM)<0.011?'–':fmt(dM)}</td><td class="r">${Math.abs(d)<0.011?'–':fmt(d)}</td></tr></table>
+        <div class="${ok?'ok':'bd'}" style="font-weight:700">${ok?'Manual report matches: DACC + MPOS = Manual.':'Manual report is '+dd(d)+'.'+(Math.abs(dR)>=0.011?' Regular (DACC) part is '+dd(dR)+'.':'')+(Math.abs(dM)>=0.011?' MPOS part is '+dd(dM)+'.':'')}</div></div></div>`}}
+  }
   // visual summary: bars for amount and invoice count, with a match badge
   {const man=S.cmp.manual&&S.cmp.manual.data,mRows=man?man.rows:null;
    const bars=[];
