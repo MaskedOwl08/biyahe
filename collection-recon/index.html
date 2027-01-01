@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Collection Reconciliation</title>
+<meta name="claude:search" content="A small offline tool for reconciling money collected against money remitted. You log collections and remittances by collector and day, see shortages and overages, and mark each as reconciled. It can also read a Philippine Ports Authority daily abstract of collection PDF and check that its rows add up to the printed totals. Dark, compact, mobile-friendly bookkeeping app.">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0f172a">
 <link rel="icon" href="icon.svg">
@@ -40,6 +41,9 @@ th{color:var(--mut);font-weight:500;font-size:12px}
 .ok{color:var(--ok)}.bd{color:var(--bad)}
 .chk{display:flex;gap:10px;align-items:flex-start}.chk>span:first-child{font-size:20px;line-height:1.1}
 details summary{cursor:pointer;color:var(--acc);margin-top:6px}
+.mdl{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
+.mdl>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;width:100%;max-width:420px;max-height:90vh;overflow:auto}
+.mdl label{display:block;margin:8px 0 2px;color:var(--mut);font-size:12px}.mdl .row{margin:12px 0 0}
 .empty{text-align:center;color:var(--mut);padding:30px}
 </style>
 </head>
@@ -52,6 +56,19 @@ const K='recon.v1';
 let S=JSON.parse(localStorage.getItem(K)||'null')||{col:[],rem:[],rec:{}};
 S.abs=S.abs||null;
 let absQ='',opened=new Set(),tab='recon',flt={from:'',to:'',who:'',st:''};
+function dlg(msg,fields=[],o={}){return new Promise(res=>{
+  const m=document.createElement('div');m.className='mdl';
+  m.innerHTML=`<div><form><div style="white-space:pre-wrap">${esc(msg)}</div>${fields.map(f=>`<label>${esc(f.l)}</label>${f.t==='area'?`<textarea name="${f.n}" rows="8" readonly style="width:100%">${esc(f.v)}</textarea>`:`<input name="${f.n}" type="${f.t||'text'}" value="${esc(f.v??'')}" ${f.step?'step="'+f.step+'"':''} ${f.req?'required':''}>`}`).join('')}
+  <div class="row">${o.extra||''}<button class="btn sec" type="button" data-c ${o.cancel===false?'hidden':''}>Cancel</button><button class="btn">${o.ok||'OK'}</button></div></form></div>`;
+  document.body.appendChild(m);const done=v=>{m.remove();res(v)};
+  m.querySelector('[data-c]').onclick=()=>done(null);
+  m.querySelector('form').onsubmit=e=>{e.preventDefault();const r={};fields.forEach(f=>r[f.n]=m.querySelector(`[name=${f.n}]`).value);done(r)};
+  const cp=m.querySelector('[data-copy]');if(cp)cp.onclick=async()=>{const ta=m.querySelector('textarea');ta.select();try{await navigator.clipboard.writeText(ta.value);cp.textContent='Copied'}catch(e){document.execCommand&&document.execCommand('copy');cp.textContent='Copied?'}};
+  const i=m.querySelector('input,textarea');if(i&&i.type!=='hidden')i.focus()})}
+const askOk=(msg,ok='OK')=>dlg(msg,[],{ok}).then(r=>!!r);
+const tell=msg=>dlg(msg,[],{cancel:false});
+function saveText(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download=name;a.click();
+  dlg('If the download did not start, copy the CSV below.',[{n:'t',l:name,t:'area',v:text}],{cancel:false,ok:'Close',extra:'<button class="btn sec" type="button" data-copy>Copy</button>'})}
 const save=()=>localStorage.setItem(K,JSON.stringify(S));
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -106,9 +123,9 @@ function vRecon(){
 function tog(k){opened.has(k)?opened.delete(k):opened.add(k);view()}
 function detail(x){const it=(t,l)=>S[t].filter(e=>key(e.date,e.who)===x.k).map(e=>`<tr class="detail"><td colspan="2">${l}${e.ref?' · '+esc(e.ref):''}</td><td colspan="2" class="r">${fmt(e.amt)}</td><td colspan="3"></td></tr>`).join('');
   return it('col','Collection')+it('rem','Remittance')}
-function reconcile(k,d){
+async function reconcile(k,d){
   let note='';
-  if(d!==0){note=prompt('Variance of '+fmt(d)+'. Add a note explaining it:','');if(note===null)return}
+  if(d!==0){const r=await dlg('Variance of '+fmt(d)+'. Add a note explaining it:',[{n:'note',l:'Note',v:''}],{ok:'Mark reconciled'});if(!r)return;note=r.note}
   S.rec[k]={note,at:new Date().toISOString()};save();view()}
 function reopen(k){delete S.rec[k];save();view()}
 
@@ -128,14 +145,12 @@ function vList(t){
 }
 function addItem(e,t){e.preventDefault();const f=new FormData(e.target);
   S[t].push({id:uid(),date:f.get('date'),who:f.get('who').trim(),ref:f.get('ref').trim(),amt:parseFloat(f.get('amt'))});save();view()}
-function edit(t,id){const x=S[t].find(e=>e.id===id);if(!x)return;
-  const date=prompt('Date (YYYY-MM-DD)',x.date);if(date===null)return;
-  const who=prompt('Collector',x.who);if(who===null)return;
-  const ref=prompt('Reference',x.ref);if(ref===null)return;
-  const amt=parseFloat(prompt('Amount',x.amt));
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!who.trim()||!(amt>0)){alert('Invalid date, collector or amount. No changes made.');return}
-  Object.assign(x,{date,who:who.trim(),ref:ref.trim(),amt});save();view()}
-function del(t,id){if(confirm('Delete this entry?')){S[t]=S[t].filter(x=>x.id!==id);save();view()}}
+async function edit(t,id){const x=S[t].find(e=>e.id===id);if(!x)return;
+  const r=await dlg('Edit entry',[{n:'date',l:'Date',t:'date',v:x.date,req:1},{n:'who',l:'Collector',v:x.who,req:1},{n:'ref',l:'Reference',v:x.ref},{n:'amt',l:'Amount',t:'number',step:'0.01',v:x.amt,req:1}],{ok:'Save'});
+  if(!r)return;const amt=parseFloat(r.amt);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(r.date)||!r.who.trim()||!(amt>0)){await tell('Invalid date, collector or amount. No changes made.');return}
+  Object.assign(x,{date:r.date,who:r.who.trim(),ref:r.ref.trim(),amt});save();view()}
+async function del(t,id){if(await askOk('Delete this entry?','Delete')){S[t]=S[t].filter(e=>e.id!==id);save();view()}}
 
 function vData(){return `<div class="card"><b>Export</b><p class="mut">Download everything as CSV (columns: type, date, collector, ref, amount).</p>
   <button class="btn" onclick="exportCsv()">Download CSV</button></div>
@@ -146,8 +161,7 @@ function vData(){return `<div class="card"><b>Export</b><p class="mut">Download 
 const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
 function exportCsv(){
   const rows=[['type','date','collector','ref','amount'],...S.col.map(x=>['collection',x.date,x.who,x.ref,x.amt]),...S.rem.map(x=>['remittance',x.date,x.who,x.ref,x.amt])];
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));
-  a.download='reconciliation-'+today()+'.csv';a.click()}
+  saveText('reconciliation-'+today()+'.csv',rows.map(r=>r.map(q).join(',')).join('\n'))}
 function parseCsv(t){const out=[];let r=[],c='',qt=false;
   for(let i=0;i<t.length;i++){const ch=t[i];
     if(qt){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else qt=false}else c+=ch}
@@ -163,14 +177,14 @@ function importCsv(inp){const f=inp.files[0];if(!f)return;
       const tk=type.startsWith('c')?'col':type.startsWith('r')?'rem':null;
       if(!tk||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!who||!(amt>0)){bad++;return}
       S[tk].push({id:uid(),date,who,ref:(r[ix('ref')]||'').trim(),amt});ok++});
-    save();alert(`Imported ${ok} row(s). Skipped ${bad}.`);tab='recon';view()})}
+    save();tab='recon';view();tell(`Imported ${ok} row(s). Skipped ${bad}.`)})}
 function demo(){const d=n=>{const x=new Date();x.setDate(x.getDate()-n);return x.toISOString().slice(0,10)};
   const A=(t,date,who,ref,amt)=>S[t].push({id:uid(),date,who,ref,amt});
   A('col',d(0),'Ana','OR-101',1250);A('col',d(0),'Ana','OR-102',800);A('rem',d(0),'Ana','DEP-55',2050);
   A('col',d(0),'Ben','OR-201',3000);A('rem',d(0),'Ben','DEP-56',2800);
   A('col',d(1),'Ana','OR-099',1500);A('rem',d(1),'Ana','DEP-50',1600);
   A('col',d(1),'Ben','OR-198',900);save();tab='recon';view()}
-function wipe(){if(confirm('Erase ALL data? This cannot be undone.')){S={col:[],rem:[],rec:{},abs:null};save();view()}}
+async function wipe(){if(await askOk('Erase ALL data? This cannot be undone.','Erase')){S={col:[],rem:[],rec:{},abs:null};save();view()}}
 
 const CN={amount:'Amount',wharfage:'Wharfage',storage:'Storage',usage:'Usage',portDue:'Port Due',dockage:'Dockage',arrastre:'Arrastre',stevedorage:'Stevedorage',vat:'VAT',ewt:'EWT',others:'Excess/Others'};
 let absMsg='';
@@ -217,8 +231,8 @@ async function importAbs(inp){const f=inp.files[0];if(!f)return;
   catch(e){say('Could not read this PDF: '+e.message)}}
 function exportAbs(){const A=S.abs;const cols=['n','payor','ref','vessel','si',...Object.keys(CN)];
   const rows=[cols,...A.rows.map(r=>cols.map(c=>r[c]))];
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download='abstract-'+today()+'.csv';a.click()}
-function clearAbs(){if(confirm('Remove the imported abstract?')){S.abs=null;save();view()}}
+  saveText('abstract-'+today()+'.csv',rows.map(r=>r.map(q).join(',')).join('\n'))}
+async function clearAbs(){if(await askOk('Remove the imported abstract?','Remove')){S.abs=null;save();view()}}
 
 view();if(tab==='abs')absTbl();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
