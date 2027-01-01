@@ -66,9 +66,12 @@ label{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase
  #printArea .cb{display:inline-block;width:11px;height:11px;border:1px solid #000;margin-right:4px;vertical-align:middle;text-align:center;line-height:10px;font-size:10px}
 }
 @media(max-width:860px){
- body{flex-direction:column-reverse;overflow:auto;height:auto;min-height:100vh}
- .rail{width:100%;flex:0 0 auto;flex-direction:row;padding:6px;border-right:0;border-top:1px solid var(--line);justify-content:space-around;position:sticky;bottom:0;z-index:10}
- .rail .lg,.rail .sp,.rail .av{display:none}.main{padding:8px}.shell{border-radius:16px}
+ /* keep the icon bar on the LEFT on small screens too (slim version) */
+ .rail{width:56px;flex:0 0 56px;padding:10px 0;gap:5px}
+ .rail .lg{width:38px;height:38px;margin-bottom:6px}
+ .rail a.i{width:42px;height:42px;border-radius:13px}.rail a.i svg{width:22px;height:22px}
+ .rail .av{width:36px;height:36px;font-size:14px}
+ .main{padding:8px 8px 8px 0}.shell{border-radius:16px}
  .body{padding:14px}.hd{padding:12px 14px}.tabs{padding:8px 12px;flex-wrap:nowrap;overflow-x:auto}.tabs button{white-space:nowrap}
  .f,.f.c2{grid-template-columns:1fr 1fr}.f .s2{grid-column:1/-1}.bar input[type=search]{width:100%}
 }
