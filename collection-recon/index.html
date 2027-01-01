@@ -286,6 +286,25 @@ function vCmp(){
    ${C?`<tr><td>DACC CSV</td><td class="r">${C.data.invoices.length}</td><td class="r">${fmt(C.data.vat)}</td><td class="r">${fmt(C.data.total)}</td></tr>`:''}
    ${M?`<tr><td>MPOS Excel</td><td class="r">${mp.length}</td><td class="r">${fmt(mt.vat)}</td><td class="r">${fmt(mt.total)}</td></tr>`:''}
    ${ref&&M?`<tr class="tot"><td>${ref.level===1?'Level 1':'DACC'} + MPOS</td><td class="r">${ref.invoices.length+mp.length}</td><td class="r">${fmt(ref.vat+mt.vat)}</td><td class="r">${fmt(ref.total+mt.total)}</td></tr>`:''}</table></div>`;
+  // visual summary: bars for amount and invoice count, with a match badge
+  {const man=S.cmp.manual&&S.cmp.manual.data,mRows=man?man.rows:null;
+   const bars=[];
+   if(A)bars.push({n:'DACC PDF (Level 1)',v:A.check.totals.amount,c:A.rows.length,col:'#38bdf8'});
+   if(C)bars.push({n:'DACC CSV (Level 2)',v:C.data.total,c:C.data.invoices.length,col:'#818cf8'});
+   if(M)bars.push({n:'MPOS Excel',v:mt.total,c:mp.length,col:'#fbbf24'});
+   const expV=ref&&M?ref.total+mt.total:(ref?ref.total:null),expC=ref&&M?ref.invoices.length+mp.length:(ref?ref.invoices.length:null);
+   if(ref&&M)bars.push({n:'Expected (DACC + MPOS)',v:expV,c:expC,col:'#34d399'});
+   if(mRows)bars.push({n:'Manual collection report',v:mRows.reduce((a,r)=>a+(+r.amt||0),0),c:mRows.length,col:'#f472b6'});
+   if(bars.length>1){
+     const mx=Math.max(...bars.map(b=>b.v))||1,mc=Math.max(...bars.map(b=>b.c))||1;
+     const rowH=(b,key,max,f)=>`<div style="display:grid;grid-template-columns:150px 1fr 120px;gap:8px;align-items:center;margin:5px 0;font-size:13px"><span class="mut">${esc(b.n)}</span><div style="background:#0f172a;border-radius:6px;height:18px;overflow:hidden"><div style="width:${Math.max(1,b[key]/max*100)}%;height:100%;background:${b.col}"></div></div><span class="r" style="text-align:right">${f(b[key])}</span></div>`;
+     const man_=bars.find(b=>b.n.startsWith('Manual')),exp_=bars.find(b=>b.n.startsWith('Expected'));
+     let badge='';
+     if(man_&&exp_){const d=man_.v-exp_.v,dc=man_.c-exp_.c,ok=Math.abs(d)<0.011&&dc===0;
+       badge=`<div style="margin-top:10px;padding:10px;border-radius:8px;background:${ok?'rgba(52,211,153,.12)':'rgba(248,113,113,.12)'};color:${ok?'#34d399':'#f87171'};font-weight:700">${ok?'✔ Manual report matches: same number of invoices and same total.':'✖ Manual report is '+(d<0?'SHORT':'OVER')+' by '+fmt(Math.abs(d))+' and has '+Math.abs(dc)+' '+(dc<0?'fewer':'more')+' invoice'+(Math.abs(dc)===1?'':'s')+' than expected.'}</div>`}
+     else if(A&&C){const d=C.data.total-A.check.totals.amount,dc=C.data.invoices.length-A.rows.length,ok=Math.abs(d)<0.011&&dc===0;
+       badge=`<div style="margin-top:10px;padding:10px;border-radius:8px;background:${ok?'rgba(52,211,153,.12)':'rgba(248,113,113,.12)'};color:${ok?'#34d399':'#f87171'};font-weight:700">${ok?'✔ CSV matches the PDF: same invoices, same total.':'✖ CSV differs from the PDF by '+fmt(Math.abs(d))+' and '+Math.abs(dc)+' invoice(s).'}</div>`}
+     h+=`<div class="card"><b>At a glance</b><div class="mut" style="margin:6px 0">Amount collected</div>${bars.map(b=>rowH(b,'v',mx,fmt)).join('')}<div class="mut" style="margin:12px 0 6px">Number of invoices</div>${bars.map(b=>rowH(b,'c',mc,x=>x.toLocaleString())).join('')}${badge}</div>`}}
   // Level 2 (CSV) vs Level 1 (PDF)
   if(A&&C){const c=K.comparePdfCsv(A.rows,C.data),bad=c.onlyPdf.length+c.onlyCsv.length+c.amt.length+c.vat.length+c.name.length;
     const ids=(a,n=8)=>esc(a.slice(0,n).map(x=>x.replace('SI-TP37-','…')).join(', '))+(a.length>n?` … +${a.length-n} more`:'');
