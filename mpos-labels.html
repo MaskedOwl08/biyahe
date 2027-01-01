@@ -78,7 +78,7 @@
   <button onclick="applyDates()">Update periods</button>
   <button onclick="perSeries()" title="Makes one label for each invoice series (3409, 3410, 3411...) for the chosen period">One label per series</button>
   <button onclick="window.print()">Print</button>
-  <div class="hint">Load the MPOS Excel export (Invoices-TP37-….xlsx) on the label. It reads the whole month; pick the <b>Period</b> (1&ndash;10, 11&ndash;20, 21&ndash;end) and the <b>Collector</b> in the blue box and the invoice series, count and total fill in by themselves. Press Duplicate label for another period. Click any text on a label to edit it.</div>
+  <div class="hint">Load the MPOS Excel export (Invoices-TP37-….xlsx) on the label. It opens on the <b>whole month</b> (1&ndash;31 or 1&ndash;30). Change the <b>Period</b> in the blue box only if you need 1&ndash;10, 11&ndash;20 or 21&ndash;end, and pick a <b>Collector</b> or <b>Series</b> if you want just one. Press Duplicate label for another period, or One label per series. Click any text on a label to edit it.</div>
 </div>
 
 <div id="orig">
@@ -90,7 +90,7 @@
       <div class="l2" contenteditable="true">PMO Palawan &nbsp;|&nbsp; Port of Cuyo &nbsp;|&nbsp; TMO - Cuyo</div>
     </div>
     <div class="title" contenteditable="true">DAILY ABSTRACT OF COLLECTION<br>(MPOS)</div>
-    <div class="period" contenteditable="true" data-period="1">DECEMBER 1 &ndash; 10, 2026</div>
+    <div class="period" contenteditable="true" data-period="all">DECEMBER 1 &ndash; 10, 2026</div>
     <table>
       <tr><td class="k">Collection Type</td><td class="v" contenteditable="true">MPOS Collection</td></tr>
       <tr><td class="k">Invoice Series</td><td class="v" contenteditable="true" data-ph="TP37-_____ to TP37-_____"></td></tr>
