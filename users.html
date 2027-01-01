@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Users & Backup · TMO Cuyo</title><meta name="theme-color" content="#050B2E">
+<title>Users & Backup · TMO Cuyo</title><style>.ak .akh{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8b95d9;margin-bottom:6px}.ak label.ar{display:flex!important;align-items:center;gap:9px;margin:4px 0;font-size:13.5px!important;text-transform:none!important;letter-spacing:0!important;font-weight:400!important;color:#dfe4ff!important;cursor:pointer}.ak label.ar input{width:auto!important;flex:0 0 auto;margin:0;padding:0}</style><meta name="theme-color" content="#050B2E">
 <link rel="stylesheet" href="shell.css"></head><body>
 <script src="auth.js"></script>
 <script src="shell.js"></script>
@@ -36,15 +36,16 @@ function userForm(u){const edit=!!u;u=u||{role:'staff'};
    <div><label>Full name</label><input id="u-f" value="${esc(u.name||'')}"></div>
    <div><label>Role</label><select id="u-r">${Object.keys(ROLE_TXT).map(r=>`<option value="${r}" ${u.role===r?'selected':''}>${esc(ROLE_TXT[r])}</option>`).join('')}</select></div>
    <div><label>${edit?'New password (leave empty to keep)':'Password (8+ characters)'}</label><input id="u-p" type="text" autocomplete="off"></div></div>
-   <div style="margin-top:10px"><label>Apps this person can open</label>
-    <label style="display:block;font-weight:400"><input type="radio" name="u-am" value="all" ${Array.isArray(u.modules)?'':'checked'} onchange="$('u-apps').style.opacity=1"> All apps, including any I add later</label>
-    <label style="display:block;font-weight:400"><input type="radio" name="u-am" value="some" ${Array.isArray(u.modules)?'checked':''}> Only these:</label>
-    <div id="u-apps" style="display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;margin:6px 0 0 22px">${APPS().map(a=>`<label style="font-weight:400"><input type="checkbox" class="u-app" value="${a[0]}" ${Array.isArray(u.modules)&&u.modules.includes(a[0])?'checked':''} onchange="document.querySelector('input[name=u-am][value=some]').checked=true"> ${esc(a[1])}</label>`).join('')}</div>
+   <div class="ak" style="margin-top:12px"><div class="akh">Apps this person can open</div>
+    <label class="ar"><input type="radio" name="u-am" value="all" ${Array.isArray(u.modules)?'':'checked'}><span>All apps, including any I add later</span></label>
+    <label class="ar"><input type="radio" name="u-am" value="some" ${Array.isArray(u.modules)?'checked':''}><span>Only these:</span></label>
+    <div id="u-apps" style="display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;margin:2px 0 0 26px">${APPS().map(a=>`<label class="ar"><input type="checkbox" class="u-app" value="${a[0]}" ${Array.isArray(u.modules)&&u.modules.includes(a[0])?'checked':''} onchange="document.querySelector('input[name=u-am][value=some]').checked=true"><span>${esc(a[1])}</span></label>`).join('')}</div>
     <div class="sub" style="margin-top:4px">Administrators always see everything. The Dashboard is open to everyone who can sign in.</div></div>
    <div id="u-e"></div><div class="acts"><button class="btn" onclick="saveUser('${edit?esc(u.username):''}')">Save</button><button class="btn s" onclick="closeModal()">Cancel</button></div>`)}
 async function saveUser(name){
   const b={name:$('u-f').value.trim(),role:$('u-r').value};if($('u-p').value)b.password=$('u-p').value;
   b.modules=document.querySelector('input[name=u-am]:checked').value==='all'?'all':[...document.querySelectorAll('.u-app:checked')].map(x=>x.value);
+  if(b.modules!=='all'&&!b.modules.length&&b.role!=='admin'&&b.role!=='disabled'){$('u-e').innerHTML=msg('Tick at least one app, or choose "All apps". With nothing ticked this person could not open anything.');return}
   try{if(name)await api('PATCH','api/users/'+encodeURIComponent(name),b);else{b.username=$('u-n').value;await api('POST','api/users',b)}
    closeModal();toast('Saved ✓');TMO.refresh()}catch(e){$('u-e').innerHTML=msg(e.message)}}
 async function delUser(n){if(!confirm('Delete the account "'+n+'"? Their records stay; they just cannot sign in.'))return;
