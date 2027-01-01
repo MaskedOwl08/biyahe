@@ -53,7 +53,7 @@ function page(c){
    <nav class="rail"><div class="lg"><img src="tmo-mark.png" alt="TMO Cuyo"></div>${MODS.map(m=>`<a class="i ${m[0]===c.mod?'on':''}" href="${m[3]}" title="${m[2]}">${svg(m[1])}</a>`).join('')}<div class="sp"></div><div class="av" id="av" title="">A</div><a class="i" href="#" id="lo" title="Log out" onclick="TMOAuth.logout();return false">${svg('out')}</a></nav>
    <div class="main"><div class="shell">
      <div class="hd"><h1>${esc(c.title)}</h1><span class="sync" id="sync">Connecting…</span><span id="actions">${c.actions||''}</span></div>
-     <div class="tabs" id="tabs"></div><div class="body" id="body"></div></div></div>
+     <div class="tabs" id="tabs"></div><div class="body" id="body"></div></div><div class="credit">Developed by ROI CHRISTIAN ABALLA&trade;</div></div>
    <div class="mbg" id="mbg"><div class="modal" id="modal"></div></div><div id="printArea"></div><div class="toast" id="toast"></div>`;
   TMOAuth.session().then(({profile})=>{
     USER=profile;if(profile.role!=='admin'&&c.mod!=='users'){const a=document.querySelector('.rail a[href="users.html"]');if(a)a.style.display='none'}$('av').textContent=(profile.name||'A')[0].toUpperCase();$('av').title=profile.name+' · '+profile.role;

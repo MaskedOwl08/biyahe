@@ -9,6 +9,7 @@ a{color:inherit;text-decoration:none}button{font-family:inherit;cursor:pointer}
 .rail a.i{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font-size:22px}
 .rail a.i{color:#c9d2ff}.rail a.i.on{color:#fff}.rail a.i svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .rail a.i:hover{background:rgba(255,255,255,.07)}.rail a.i.on{background:var(--act);box-shadow:0 8px 22px rgba(59,78,240,.5)}
+.credit{text-align:center;font-size:11px;color:rgba(200,208,255,.45);padding:8px 0 2px;letter-spacing:.3px}@media print{.credit{display:none}}
 .rail .sp{flex:1}.rail .av{width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#FFB454,#F0568F);display:grid;place-items:center;font-weight:800;color:#1b1030}
 .main{flex:1;min-width:0;display:flex;flex-direction:column;padding:12px 14px 12px 0}
 .shell{flex:1;min-height:0;background:rgba(8,13,52,.7);border:1px solid var(--line);border-radius:22px;display:flex;flex-direction:column;overflow:hidden}
