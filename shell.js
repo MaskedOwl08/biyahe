@@ -12,6 +12,15 @@ adm:'<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2
 bd:'<circle cx="12" cy="12" r="9"/><path d="M15.5 8.8c-.8-.9-2-1.3-3.5-1.3-1.9 0-3.2.9-3.2 2.4 0 3.2 6.6 1.6 6.6 4.8 0 1.5-1.4 2.4-3.4 2.4-1.5 0-2.6-.5-3.4-1.3M12 5.5V7.5M12 16.5v2"/>',
 users:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.2 2.7-5.2 6-5.2s6 2 6 5.2"/><circle cx="17.3" cy="9" r="2.5"/><path d="M17.3 14.6c2.3.1 3.7 1.6 3.7 4"/>',
 out:'<path d="M9 4H5a2 2 0 00-2 2v12a2 2 0 002 2h4M16 8l4 4-4 4M20 12H9"/>'};
+ICON.menu='<path d="M4 6.5h16M4 12h16M4 17.5h16"/>';
+/* full menu (same apps as the dashboard). href:null => shown as Soon */
+const MENU=[
+ ['',[['Dashboard','tmo-hub.html']]],
+ ['Daily office work',[['Purchase Requests','pr.html'],['Requisition & Issue Slips',null],['Job Orders',null],['Travel Orders',null]]],
+ ['TMO Finance',[['Finance home','finance.html'],['Daily Abstract of Collection (MPOS)','mpos-labels.html'],['Receipt Labels','dac-labels.html'],['Collection Reconciliation','collection-recon/index.html'],['Budget Monitoring','budget.html'],['Terminal Fees & Dues',null]]],
+ ['TMO Admin',[['Admin home','tmo-admin.html'],['Document Transmittal Slip','transmittal-slip.html'],['Supply Inventory','supply-inventory.html'],['Incoming / Outgoing Documents',null],['Memos & Certificates',null]]],
+ ['Port modules',[['HR Files','hr.html'],['Supply & Property','sp.html']]],
+ ['Account',[['Users & Backup','users.html']]]];
 const svg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 const MODS=[['dash','dash','Dashboard','tmo-hub.html'],['pr','pr','Purchase Requests','pr.html'],['hr','hr','HR Files','hr.html'],['sp','sp','Supply & Property','sp.html'],['fin','fin','TMO Finance','finance.html'],['adm','adm','TMO Admin','tmo-admin.html'],['bd','bd','Budget Monitoring','budget.html'],['users','users','Users & Backup','users.html']];
 const $=id=>document.getElementById(id);
@@ -50,13 +59,15 @@ function page(c){
   document.title=c.title+' · TMO Cuyo';
   document.body.innerHTML=`
    <div class="gate show" id="gate"><div><h1>⚓ TMO Cuyo</h1><p id="gateMsg">Checking sign-in…</p><span id="gateAct"></span></div></div>
-   <nav class="rail"><div class="lg"><img src="tmo-mark.png" alt="TMO Cuyo"></div>${MODS.map(m=>`<a class="i ${m[0]===c.mod?'on':''}" href="${m[3]}" title="${m[2]}">${svg(m[1])}</a>`).join('')}<div class="sp"></div><div class="av" id="av" title="">A</div><a class="i" href="#" id="lo" title="Log out" onclick="TMOAuth.logout();return false">${svg('out')}</a></nav>
+   <nav class="rail"><div class="lg"><img src="tmo-mark.png" alt="TMO Cuyo"></div><a class="i" href="#" id="mt" title="Show / hide the full menu" onclick="TMO.menu();return false">${svg('menu')}</a>${MODS.map(m=>`<a class="i ${m[0]===c.mod?'on':''}" href="${m[3]}" title="${m[2]}">${svg(m[1])}</a>`).join('')}<div class="sp"></div><div class="av" id="av" title="">A</div><a class="i" href="#" id="lo" title="Log out" onclick="TMOAuth.logout();return false">${svg('out')}</a></nav>
+   <aside class="menu" id="menu">${MENU.map(([g,items])=>(g?`<div class="mg">${esc(g)}</div>`:'')+items.map(([t,h])=>{const on=h&&location.pathname.split('/').pop()===h;return h?`<a class="mi ${on?'on':''}" href="${h}">${esc(t)}</a>`:`<span class="mi soon">${esc(t)} <em>Soon</em></span>`}).join('')).join('')}</aside>
    <div class="main"><div class="shell">
      <div class="hd"><h1>${esc(c.title)}</h1><span class="sync" id="sync">Connecting…</span><span id="actions">${c.actions||''}</span></div>
      <div class="tabs" id="tabs"></div><div class="body" id="body"></div></div><div class="credit">Developed by ROI CHRISTIAN ABALLA&trade;</div></div>
    <div class="mbg" id="mbg"><div class="modal" id="modal"></div></div><div id="printArea"></div><div class="toast" id="toast"></div>`;
+  try{if(localStorage.getItem('tmo_menu')==='1'&&innerWidth>860)document.body.classList.add('menu-open')}catch(e){}
   TMOAuth.session().then(({profile})=>{
-    USER=profile;if(profile.role!=='admin'&&c.mod!=='users'){const a=document.querySelector('.rail a[href="users.html"]');if(a)a.style.display='none'}$('av').textContent=(profile.name||'A')[0].toUpperCase();$('av').title=profile.name+' · '+profile.role;
+    USER=profile;if(profile.role!=='admin'&&c.mod!=='users'){const a=document.querySelector('.rail a[href="users.html"]');if(a)a.style.display='none';document.querySelectorAll('.menu a[href="users.html"]').forEach(x=>x.style.display='none')}$('av').textContent=(profile.name||'A')[0].toUpperCase();$('av').title=profile.name+' · '+profile.role;
     if(['admin','staff','viewer'].includes(profile.role)){$('gate').classList.remove('show');if(cur)refresh()}
     else{$('gateMsg').textContent='Your account is waiting for an administrator to assign a role. Please contact your TMO administrator.';$('gateAct').innerHTML='<a class="btn s" href="#" onclick="TMOAuth.logout();return false">Log out</a>'}
   }).catch(e=>{$('gateMsg').textContent=e.message||'Could not verify your sign-in.';$('gateAct').innerHTML='<button class="btn" onclick="location.reload()">Retry</button> <a class="btn s" href="login.html">Sign-in page</a>'});
@@ -83,5 +94,6 @@ function closeModal(){$('mbg').classList.remove('open')}
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2200)}
 function print(html){$('printArea').innerHTML=html;window.print()}
 const kpi=(l,v,c,n,ic)=>`<div class="k" style="--c:var(${c})"><span class="ic">${ic||''}</span><small>${l}</small><b>${v}</b><i>${n||''}</i></div>`;
-return {get user(){return USER},$,esc,peso,today,who,fmtDate,uid,store,page,modal,closeModal,toast,print,kpi,bind,refresh,go};
+function menu(){const o=document.body.classList.toggle('menu-open');try{localStorage.setItem('tmo_menu',o?'1':'0')}catch(e){}}
+return {get user(){return USER},menu,$,esc,peso,today,who,fmtDate,uid,store,page,modal,closeModal,toast,print,kpi,bind,refresh,go};
 })();
