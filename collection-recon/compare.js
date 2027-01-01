@@ -111,7 +111,7 @@ export function compareManual(man,csv,mposRows){
   // daily breakdown: regular by day x collector vs DACC CSV
   const ym=(csv.invoices[0]||{}).date||'';const dayOf=d=>parseInt(d.slice(8,10),10);
   const reg=new Map();bdKey(reg,man.bdReg,'manual',r=>r.day+'|'+r.coll,r=>r.amt);
-  csv.invoices.forEach(g=>{const n=COLLECTOR_CODES[userKey(g.user)]||userKey(g.user);const e=reg.get(dayOf(g.date)+'|'+n)||reg.set(dayOf(g.date)+'|'+n,{manual:0,ref:0}).get(dayOf(g.date)+'|'+n);e.ref+=g.amt});
+  csv.invoices.forEach(g=>{const mm=M.get(g.si)||{};const dt=g.date||mm.date||'';const n=(g.user?COLLECTOR_CODES[userKey(g.user)]||userKey(g.user):mm.coll)||'UNKNOWN';const k=(dt?dayOf(dt):0)+'|'+n;const e=reg.get(k)||reg.set(k,{manual:0,ref:0}).get(k);e.ref+=g.amt});
   const regDiff=[...reg].map(([k,v])=>({day:+k.split('|')[0],coll:k.split('|')[1],manual:r2(v.manual),dacc:r2(v.ref),diff:r2(v.manual-v.ref)})).filter(x=>Math.abs(x.diff)>0.011).sort((a,b)=>a.day-b.day);
   // MPOS: manual day x device vs MPOS export
   const mp=new Map();bdKey(mp,man.bdMpos,'manual',r=>r.day+'|'+r.series,r=>r.total);
@@ -120,5 +120,14 @@ export function compareManual(man,csv,mposRows){
   const sum=a=>r2(a.reduce((s,x)=>s+x,0));
   return {invoices:M.size,dupSi,missing,extra,amt,vat,date,coll,regDiff,mposDiff,
     manualRegular:sum(man.bdReg.map(x=>x.amt)),manualMpos:sum(man.bdMpos.map(x=>x.total)),
-    listedRegular:sum([...M.values()].map(x=>x.amt)),daccRegular:csv.total,mposTotal:sum(mposRows.map(x=>x.gross)),ym,mposLastDay:mposRows.reduce((m,r)=>r.day>m?r.day:m,'')}}
+    listedRegular:sum([...M.values()].map(x=>x.amt)),daccRegular:csv.total,noDate:csv.noDate||0,mposTotal:sum(mposRows.map(x=>x.gross)),ym,mposLastDay:mposRows.reduce((m,r)=>r.day>m?r.day:m,'')}}
 function bdKey(map,arr,f,key,val){arr.forEach(r=>{const k=key(r),e=map.get(k)||map.set(k,{manual:0,ref:0}).get(k);e[f]+=val(r)})}
+
+/* Level 1 (iPorts DACC PDF) is the reference for what was collected. Level 2 (CSV sent to the PPA server) only
+   supplies each invoice's date and cashier, which the PDF does not print. */
+export function buildRef(pdfRows,csv){
+  if(!pdfRows||!pdfRows.length)return csv?{invoices:csv.invoices,total:csv.total,vat:csv.vat,level:2,noDate:0,missingInCsv:[]}:null;
+  const C=new Map((csv?csv.invoices:[]).map(g=>[g.si,g]));
+  const invoices=pdfRows.map(r=>{const g=C.get(r.si);return {si:r.si,name:r.payor,amt:r2(r.amount),vat:r2(r.vat),date:g?g.date:'',user:g?g.user:'',inCsv:!!g}});
+  return {invoices,total:r2(invoices.reduce((a,x)=>a+x.amt,0)),vat:r2(invoices.reduce((a,x)=>a+x.vat,0)),level:1,
+    noDate:invoices.filter(x=>!x.date).length,missingInCsv:invoices.filter(x=>!x.inCsv)}}
