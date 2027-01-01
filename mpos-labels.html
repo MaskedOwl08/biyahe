@@ -76,6 +76,7 @@
   <label>Text size <input type="range" id="fs" min="0.6" max="1.4" step="0.05" value="1"></label>
   <label>Month/Year <input type="text" id="my" value="DECEMBER" size="12"> <input type="number" id="yr" value="2026" style="width:70px"></label>
   <button onclick="applyDates()">Update periods</button>
+  <button onclick="perSeries()" title="Makes one label for each invoice series (3409, 3410, 3411...) for the chosen period">One label per series</button>
   <button onclick="window.print()">Print</button>
   <div class="hint">Load the mPOS Excel export (Invoices-TP37-….xlsx) on the label. It reads the whole month; pick the <b>Period</b> (1&ndash;10, 11&ndash;20, 21&ndash;end) and the <b>Collector</b> in the blue box and the invoice series, count and total fill in by themselves. Press Duplicate label for another period. Click any text on a label to edit it.</div>
 </div>
@@ -180,20 +181,29 @@
   }
   function fillFromMpos(label){
     const msg=label.querySelector('.msg'); if(!MP) return;
-    const user=label.querySelector('.uk').value, rg=rangeOf(label);
-    const rows=MP.rows.filter(r=>(!user||r.user===user)&&(!rg||(r.day>=rg[0]&&r.day<=rg[1])));
+    const user=label.querySelector('.uk').value, ser0=label.querySelector('.sk').value, rg=rangeOf(label);
+    const rows=MP.rows.filter(r=>(!user||r.user===user)&&(!ser0||r.inv.startsWith(ser0))&&(!rg||(r.day>=rg[0]&&r.day<=rg[1])));
     const cells=label.querySelectorAll('td.v');
-    if(!rows.length){ cells[1].textContent=''; cells[2].textContent='0'; cells[3].textContent=peso(0); msg.className='msg err'; msg.textContent='No mPOS invoices for this period'+(user?' / collector':''); return; }
+    if(!rows.length){ cells[1].textContent=''; cells[2].textContent='0'; cells[3].textContent=peso(0); msg.className='msg err'; msg.textContent='No mPOS invoices for this period / collector / series'; return; }
     const ser={}; rows.forEach(r=>{const m=r.inv.match(/^(.*?)(\d+)$/); const k=m?m[1]:r.inv, n=m?parseInt(m[2],10):0; const e=ser[k]||(ser[k]={min:n,max:n,f:r.inv,l:r.inv}); if(n<e.min){e.min=n;e.f=r.inv} if(n>e.max){e.max=n;e.l=r.inv}});
     cells[1].textContent=Object.values(ser).map(e=>e.f===e.l?e.f:e.f+' to '+e.l).join('; ');
     cells[2].textContent=rows.length.toLocaleString('en-US');
     cells[3].textContent=peso(rows.reduce((a,r)=>a+r.gross,0));
-    cells[0].textContent='mPOS Collection'+(user?' \u2013 '+user:'');
+    cells[0].textContent='mPOS Collection'+(ser0?' \u2013 '+ser0.replace(/-$/,''):'')+(user?' \u2013 '+user:'');
     msg.className='msg'; msg.textContent='Done: '+rows.length+' invoices'+(rg?' ('+rg[0]+' to '+rg[1]+')':'');
   }
   const _setPeriod=setPeriod; setPeriod=function(l,k){ _setPeriod(l,k); if(MP&&l.querySelector('.uk')) fillFromMpos(l); };
-  function refreshUsers(){ const us=[...new Set(MP.rows.map(r=>r.user).filter(Boolean))].sort();
+  const seriesOf=inv=>{const m=inv.match(/^(.*-)\d+$/);return m?m[1]:''};
+  function refreshUsers(){ const us=[...new Set(MP.rows.map(r=>r.user).filter(Boolean))].sort(), ss=[...new Set(MP.rows.map(r=>seriesOf(r.inv)).filter(Boolean))].sort();
+    document.querySelectorAll('#orig .label .sk').forEach(sel=>{const cur=sel.value; sel.innerHTML='<option value="">All series</option>'+ss.map(u=>'<option value="'+u+'">'+u.replace(/-$/,'')+'</option>').join(''); sel.value=ss.includes(cur)?cur:'';});
     document.querySelectorAll('#orig .label .uk').forEach(sel=>{const cur=sel.value; sel.innerHTML='<option value="">All collectors</option>'+us.map(u=>'<option>'+u+'</option>').join(''); sel.value=us.includes(cur)?cur:'';}); }
+  function perSeries(){
+    if(!MP){alert('Load the mPOS Excel file on the label first.');return}
+    const ss=[...new Set(MP.rows.map(r=>seriesOf(r.inv)).filter(Boolean))].sort();
+    const first=document.querySelector('#orig .label'); first.querySelector('.sk').value=ss[0]; fillFromMpos(first);
+    let last=first;
+    ss.slice(1).forEach(sv=>{ last.querySelector('.dup').click(); const n=last.nextElementSibling; n.querySelector('.uk').value=first.querySelector('.uk').value; n.querySelector('.sk').value=sv; fillFromMpos(n); last=n; });
+  }
   async function loadMposFile(file,label){
     const msg=label.querySelector('.msg'); msg.className='msg'; msg.textContent='Reading...';
     try{ MP={file:file.name,rows:await readMpos(file)}; refreshUsers(); document.querySelectorAll('#orig .label').forEach(l=>{ if(l.querySelector('.uk')) fillFromMpos(l); }); }
@@ -202,7 +212,7 @@
 
   function initLabel(label){
     const up=document.createElement('div'); up.className='up';
-    up.innerHTML='mPOS Excel: <input type="file" accept=".xlsx,.xls"> <button type="button" class="dup">Duplicate label</button> <button type="button" class="del">Remove label</button> &nbsp; Collector: <select class="uk"><option value="">All collectors</option></select> &nbsp; Period: <select class="pk">'+PERIODS.map(p=>'<option value="'+p[0]+'">'+p[1]+'</option>').join('')+'</select> <span class="msg"></span>';
+    up.innerHTML='mPOS Excel: <input type="file" accept=".xlsx,.xls"> <button type="button" class="dup">Duplicate label</button> <button type="button" class="del">Remove label</button> &nbsp; Collector: <select class="uk"><option value="">All collectors</option></select> &nbsp; Series: <select class="sk"><option value="">All series</option></select> &nbsp; Period: <select class="pk">'+PERIODS.map(p=>'<option value="'+p[0]+'">'+p[1]+'</option>').join('')+'</select> <span class="msg"></span>';
     label.insertBefore(up,label.firstChild);
     const msg=up.querySelector('.msg');
     up.querySelector('.pk').value=label.querySelector('.period').dataset.period||'1';
@@ -236,7 +246,7 @@
       if(q('.d')){ const pe=label.querySelector('.period'); pe.textContent=q('.d').toUpperCase(); pe.dataset.period='custom'; const pk=label.querySelector('.pk'); if(pk) pk.value='custom'; }
       msg.className='msg'; msg.textContent='Applied';
     };
-    up.querySelector('.uk').onchange=()=>fillFromMpos(label);
+    up.querySelector('.uk').onchange=up.querySelector('.sk').onchange=()=>fillFromMpos(label);
     up.querySelector('input[type=file]').onchange=e=>{ const f=e.target.files[0]; if(f) loadMposFile(f,label); };
     if(MP) refreshUsers();
   }
