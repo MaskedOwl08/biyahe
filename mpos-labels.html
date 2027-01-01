@@ -217,7 +217,12 @@
   }
   async function loadMposFile(file,label){
     const msg=label.querySelector('.msg'); msg.className='msg'; msg.textContent='Reading...';
-    try{ MP={file:file.name,rows:await readMpos(file)}; refreshUsers(); document.querySelectorAll('#orig .label').forEach(l=>{ if(l.querySelector('.uk')) fillFromMpos(l); }); }
+    try{ MP={file:file.name,rows:await readMpos(file)};
+      // use the month found in the file (most invoices), so the labels never point at the wrong month
+      const cnt={}; MP.rows.forEach(r=>{const k=r.day.slice(0,7); cnt[k]=(cnt[k]||0)+1});
+      const top=Object.entries(cnt).sort((x,y)=>y[1]-x[1])[0];
+      if(top){ const [yy,mm]=top[0].split('-'); $('my').value=MN[+mm-1]; $('yr').value=+yy; applyDates(); }
+      refreshUsers(); document.querySelectorAll('#orig .label').forEach(l=>{ if(l.querySelector('.uk')) fillFromMpos(l); }); }
     catch(err){ msg.className='msg err'; msg.textContent=err.message; }
   }
 
