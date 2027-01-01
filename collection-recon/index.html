@@ -60,7 +60,7 @@ details summary{cursor:pointer;color:var(--acc);margin-top:6px}
 const K='recon.v1';
 let S=JSON.parse(localStorage.getItem(K)||'null')||{col:[],rem:[],rec:{}};
 S.abs=S.abs||null;S.cmp=S.cmp||{csv:null,mpos:null};S.cmp.manual=S.cmp.manual||null;
-let absQ='',opened=new Set(),tab='recon',flt={from:'',to:'',who:'',st:''};
+let absQ='',opened=new Set(),tab='cmp',flt={from:'',to:'',who:'',st:''};
 function dlg(msg,fields=[],o={}){return new Promise(res=>{
   const m=document.createElement('div');m.className='mdl';
   m.innerHTML=`<div><form><div style="white-space:pre-wrap">${esc(msg)}</div>${fields.map(f=>`<label>${esc(f.l)}</label>${f.t==='area'?`<textarea name="${f.n}" rows="8" readonly style="width:100%">${esc(f.v)}</textarea>`:`<input name="${f.n}" type="${f.t||'text'}" value="${esc(f.v??'')}" ${f.step?'step="'+f.step+'"':''} ${f.req?'required':''}>`}`).join('')}
@@ -98,7 +98,7 @@ const diffCls=d=>d<0?'neg':d>0?'pos':'';
 
 function view(){
   $('#cnt').textContent=S.col.length+' collections · '+S.rem.length+' remittances';
-  $('#nav').innerHTML=[['recon','Reconcile'],['col','Collections'],['rem','Remittances'],['abs','Abstract'],['cmp','Compare'],['data','Data']]
+  $('#nav').innerHTML=[['cmp','Compare'],['abs','Abstract'],['data','Data']]   /* Reconcile / Collections / Remittances hidden (hand-entry tabs, data kept) */
    .map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';view()">${l}</button>`).join('');
   const _t=tab;$('#app').innerHTML={recon:vRecon,col:()=>vList('col'),rem:()=>vList('rem'),abs:vAbs,cmp:vCmp,data:vData}[tab]();
   if(_t==='abs')absTbl();
