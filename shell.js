@@ -1,7 +1,18 @@
 /* TMO Cuyo shared module shell: icon rail, header, tabs, storage (Firestore + offline fallback), print, modal */
 const TMO=(()=>{
 const FIREBASE_CONFIG={apiKey:"AIzaSyA3ix9PAsO3HzCP6eMJiXpDCMaNH4RraVY",authDomain:"biyahe-e4f9f.firebaseapp.com",projectId:"biyahe-e4f9f",appId:"1:422252815402:web:3aa2ad15743a4b71020f53"};
-const MODS=[['dash','▦','Dashboard','tmo-hub.html'],['pr','🛒','Purchase Requests','pr.html'],['hr','🪪','HR Files','hr.html'],['sp','🗄️','Supply & Property','sp.html'],['fin','🏦','TMO Finance','finance.html'],['adm','🗂️','TMO Admin','tmo-admin.html'],['bd','💰','Budget Monitoring','budget.html'],['users','👥','Users & Backup','users.html']];
+const ICON={
+dash:'<rect x="3" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.6"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.6"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.6"/>',
+pr:'<path d="M3 4h2.2l2.3 11h10.3l2.2-8H6.1"/><circle cx="9.5" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/>',
+hr:'<rect x="3" y="5" width="18" height="14" rx="2.4"/><circle cx="9" cy="11" r="2.2"/><path d="M5.8 16.2c.6-1.6 1.9-2.4 3.2-2.4s2.6.8 3.2 2.4M14.5 9.5H18M14.5 12.5H18"/>',
+sp:'<path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3.3 8.2L12 13l8.7-4.8M12 13v8"/>',
+fin:'<path d="M3 9.5L12 4l9 5.5M5 10v8M9.7 10v8M14.3 10v8M19 10v8M3 20.5h18"/>',
+adm:'<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/>',
+bd:'<circle cx="12" cy="12" r="9"/><path d="M15.5 8.8c-.8-.9-2-1.3-3.5-1.3-1.9 0-3.2.9-3.2 2.4 0 3.2 6.6 1.6 6.6 4.8 0 1.5-1.4 2.4-3.4 2.4-1.5 0-2.6-.5-3.4-1.3M12 5.5V7.5M12 16.5v2"/>',
+users:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.2 2.7-5.2 6-5.2s6 2 6 5.2"/><circle cx="17.3" cy="9" r="2.5"/><path d="M17.3 14.6c2.3.1 3.7 1.6 3.7 4"/>',
+out:'<path d="M9 4H5a2 2 0 00-2 2v12a2 2 0 002 2h4M16 8l4 4-4 4M20 12H9"/>'};
+const svg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
+const MODS=[['dash','dash','Dashboard','tmo-hub.html'],['pr','pr','Purchase Requests','pr.html'],['hr','hr','HR Files','hr.html'],['sp','sp','Supply & Property','sp.html'],['fin','fin','TMO Finance','finance.html'],['adm','adm','TMO Admin','tmo-admin.html'],['bd','bd','Budget Monitoring','budget.html'],['users','users','Users & Backup','users.html']];
 const $=id=>document.getElementById(id);
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const peso=n=>'₱'+(+n||0).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -38,7 +49,7 @@ function page(c){
   document.title=c.title+' · TMO Cuyo';
   document.body.innerHTML=`
    <div class="gate show" id="gate"><div><h1>⚓ TMO Cuyo</h1><p id="gateMsg">Checking sign-in…</p><span id="gateAct"></span></div></div>
-   <nav class="rail"><div class="lg">⚓</div>${MODS.map(m=>`<a class="i ${m[0]===c.mod?'on':''}" href="${m[3]}" title="${m[2]}">${m[1]}</a>`).join('')}<div class="sp"></div><div class="av" id="av" title="">A</div><a class="i" href="#" id="lo" title="Log out" onclick="TMOAuth.logout();return false">⎋</a></nav>
+   <nav class="rail"><div class="lg">⚓</div>${MODS.map(m=>`<a class="i ${m[0]===c.mod?'on':''}" href="${m[3]}" title="${m[2]}">${svg(m[1])}</a>`).join('')}<div class="sp"></div><div class="av" id="av" title="">A</div><a class="i" href="#" id="lo" title="Log out" onclick="TMOAuth.logout();return false">${svg('out')}</a></nav>
    <div class="main"><div class="shell">
      <div class="hd"><h1>${esc(c.title)}</h1><span class="sync" id="sync">Connecting…</span><span id="actions">${c.actions||''}</span></div>
      <div class="tabs" id="tabs"></div><div class="body" id="body"></div></div></div>
