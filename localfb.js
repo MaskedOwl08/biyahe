@@ -1,10 +1,11 @@
 /* TMO Cuyo local mode: a tiny stand-in for the Firebase SDK that talks to server.py on this office PC.
    auth.js loads this instead of Firebase when the page is served by server.py (GET api/ping answers {local:true}). */
 (function(){
+ const ROOT=document.currentScript&&document.currentScript.src?new URL('.',document.currentScript.src).href:'';
  const DOMAIN='tmocuyo.app',POLL=3000;
  async function call(method,url,body){
   let r;
-  try{r=await fetch(url,{method,credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-TMO':'1'},body:body?JSON.stringify(body):undefined})}
+  try{r=await fetch(ROOT+url,{method,credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-TMO':'1'},body:body?JSON.stringify(body):undefined})}
   catch(e){const x=new Error('Cannot reach the TMO server. Check that the server PC is on.');x.code='auth/network-request-failed';throw x}
   let j={};try{j=await r.json()}catch(e){}
   if(!r.ok){const x=new Error(j.error||('Error '+r.status));x.code=j.code||('http/'+r.status);x.status=r.status;throw x}
