@@ -44,6 +44,7 @@ details summary{cursor:pointer;color:var(--acc);margin-top:6px}
 .mdl{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:20;padding:16px}
 .mdl>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;width:100%;max-width:420px;max-height:90vh;overflow:auto}
 .mdl label{display:block;margin:8px 0 2px;color:var(--mut);font-size:12px}.mdl .row{margin:12px 0 0}
+.tot td{font-weight:700;border-top:2px solid var(--line)}
 .empty{text-align:center;color:var(--mut);padding:30px}
 </style>
 </head>
@@ -54,7 +55,7 @@ details summary{cursor:pointer;color:var(--acc);margin-top:6px}
 <script>
 const K='recon.v1';
 let S=JSON.parse(localStorage.getItem(K)||'null')||{col:[],rem:[],rec:{}};
-S.abs=S.abs||null;
+S.abs=S.abs||null;S.cmp=S.cmp||{csv:null,mpos:null};
 let absQ='',opened=new Set(),tab='recon',flt={from:'',to:'',who:'',st:''};
 function dlg(msg,fields=[],o={}){return new Promise(res=>{
   const m=document.createElement('div');m.className='mdl';
@@ -69,7 +70,8 @@ const askOk=(msg,ok='OK')=>dlg(msg,[],{ok}).then(r=>!!r);
 const tell=msg=>dlg(msg,[],{cancel:false});
 function saveText(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download=name;a.click();
   dlg('If the download did not start, copy the CSV below.',[{n:'t',l:name,t:'area',v:text}],{cancel:false,ok:'Close',extra:'<button class="btn sec" type="button" data-copy>Copy</button>'})}
-const save=()=>localStorage.setItem(K,JSON.stringify(S));
+let saveWarned=false;
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){if(!saveWarned){saveWarned=true;tell('Browser storage is full, so this data will be lost when you close the page. Export what you need.')}}};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fmt=n=>'₱'+(Math.round(n*100)/100).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -92,9 +94,9 @@ const diffCls=d=>d<0?'neg':d>0?'pos':'';
 
 function view(){
   $('#cnt').textContent=S.col.length+' collections · '+S.rem.length+' remittances';
-  $('#nav').innerHTML=[['recon','Reconcile'],['col','Collections'],['rem','Remittances'],['abs','Abstract'],['data','Import/Export']]
+  $('#nav').innerHTML=[['recon','Reconcile'],['col','Collections'],['rem','Remittances'],['abs','Abstract'],['cmp','Compare'],['data','Data']]
    .map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';view()">${l}</button>`).join('');
-  const _t=tab;$('#app').innerHTML={recon:vRecon,col:()=>vList('col'),rem:()=>vList('rem'),abs:vAbs,data:vData}[tab]();
+  const _t=tab;$('#app').innerHTML={recon:vRecon,col:()=>vList('col'),rem:()=>vList('rem'),abs:vAbs,cmp:vCmp,data:vData}[tab]();
   if(_t==='abs')absTbl();
 }
 
@@ -184,7 +186,7 @@ function demo(){const d=n=>{const x=new Date();x.setDate(x.getDate()-n);return x
   A('col',d(0),'Ben','OR-201',3000);A('rem',d(0),'Ben','DEP-56',2800);
   A('col',d(1),'Ana','OR-099',1500);A('rem',d(1),'Ana','DEP-50',1600);
   A('col',d(1),'Ben','OR-198',900);save();tab='recon';view()}
-async function wipe(){if(await askOk('Erase ALL data? This cannot be undone.','Erase')){S={col:[],rem:[],rec:{},abs:null};save();view()}}
+async function wipe(){if(await askOk('Erase ALL data? This cannot be undone.','Erase')){S={col:[],rem:[],rec:{},abs:null,cmp:{csv:null,mpos:null}};save();view()}}
 
 const CN={amount:'Amount',wharfage:'Wharfage',storage:'Storage',usage:'Usage',portDue:'Port Due',dockage:'Dockage',arrastre:'Arrastre',stevedorage:'Stevedorage',vat:'VAT',ewt:'EWT',others:'Excess/Others'};
 let absMsg='';
@@ -233,6 +235,74 @@ function exportAbs(){const A=S.abs;const cols=['n','payor','ref','vessel','si',.
   const rows=[cols,...A.rows.map(r=>cols.map(c=>r[c]))];
   saveText('abstract-'+today()+'.csv',rows.map(r=>r.map(q).join(',')).join('\n'))}
 async function clearAbs(){if(await askOk('Remove the imported abstract?','Remove')){S.abs=null;save();view()}}
+
+/* ---------- Compare: DACC PDF vs DACC CSV vs MPOS ---------- */
+let cmpUser='',cmpMsg='',KM=null;
+const loadCmp=async()=>KM||(KM=await import('./compare.js'));
+const loadScript=src=>new Promise((ok,no)=>{if(window.XLSX)return ok();const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=()=>no(new Error('Could not load '+src));document.head.appendChild(e)});
+const hydrateMpos=a=>a.map(r=>({inv:r[0],dt:r[1],day:r[1].slice(0,10),user:r[2],primary:r[3],vat:r[4],gross:Math.round((r[3]+r[4])*100)/100,code:r[5],rate:r[6],qty:r[7],status:r[8]}));
+async function importCsvDacc(inp){const f=inp.files[0];if(!f)return;cmpMsg='Reading CSV…';view();
+  try{const K=await loadCmp();S.cmp.csv={file:f.name,at:new Date().toISOString(),data:K.parseDaccCsv(await f.text())};save();cmpMsg=''}
+  catch(e){cmpMsg='Could not read the CSV: '+e.message}view()}
+async function importMpos(inp){const f=inp.files[0];if(!f)return;cmpMsg='Reading spreadsheet (can take a few seconds)…';view();
+  try{const K=await loadCmp();await loadScript('./vendor/xlsx.mini.min.js');
+    const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});
+    const rows=K.parseMpos(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true}));
+    if(!rows.length)throw new Error('No invoice rows found.');
+    S.cmp.mpos={file:f.name,at:new Date().toISOString(),rows:rows.map(r=>[r.inv,r.dt,r.user,r.primary,r.vat,r.code,r.rate,r.qty,r.status])};save();cmpMsg=''}
+  catch(e){cmpMsg='Could not read the spreadsheet: '+e.message}view()}
+function clearCmp(k){S.cmp[k]=null;save();view()}
+function vCmp(){
+  const A=S.abs,C=S.cmp.csv,M=S.cmp.mpos;
+  const src=(t,o,ld,clr)=>`<div class="card chk"><span class="${o?'ok':'mut'}">${o?'✔':'○'}</span><div style="flex:1"><b>${t}</b><div class="mut">${o?esc(o.file||'')+' · '+o.n:'Not loaded'}</div></div>${o&&clr?`<button class="x" title="Remove" onclick="${clr}">✕</button>`:''}${o?'':ld}</div>`;
+  let h=`<div class="card"><b>Load the three sources</b><p class="mut">Everything is read on this device only.</p></div>
+   ${src('1. DACC report (PDF)',A&&{file:A.file,n:A.rows.length+' invoices'},`<button class="btn sec" style="width:auto" onclick="tab='abs';view()">Load in Abstract tab</button>`)}
+   ${src('2. DACC report (CSV)',C&&{file:C.file,n:C.data.invoices.length+' invoices'},`<label class="btn sec" style="width:auto;cursor:pointer">Choose CSV<input type="file" accept=".csv,text/csv" hidden onchange="importCsvDacc(this)"></label>`,"clearCmp('csv')")}
+   ${src('3. MPOS receipts (Excel)',M&&{file:M.file,n:M.rows.length+' invoices'},`<label class="btn sec" style="width:auto;cursor:pointer">Choose Excel<input type="file" accept=".xlsx,.xls" hidden onchange="importMpos(this)"></label>`,"clearCmp('mpos')")}
+   ${cmpMsg?`<p class="mut">${esc(cmpMsg)}</p>`:''}`;
+  if(!KM){if(C||M)loadCmp().then(()=>view());return h+'<p class="mut">Loading…</p>'}
+  const K=KM,mp=M?hydrateMpos(M.rows):null;
+  const I=(ok,t,b)=>`<div class="card chk"><span class="${ok?'ok':'bd'}">${ok?'✔':'✖'}</span><div><b>${t}</b><div class="mut">${b}</div></div></div>`;
+  const W=(t,b)=>`<div class="card chk"><span class="pos">⚠</span><div><b>${t}</b><div class="mut">${b}</div></div></div>`;
+  const L=(a,f)=>a.slice(0,6).map(f).join('; ')+(a.length>6?` … +${a.length-6} more`:'');
+  // totals
+  const mt=mp&&K.checkMpos(mp);
+  h+=`<div class="card" style="overflow-x:auto"><b>Totals</b><table><tr><th>Source</th><th class="r">Invoices</th><th class="r">VAT</th><th class="r">Total</th></tr>
+   ${A?`<tr><td>DACC PDF</td><td class="r">${A.rows.length}</td><td class="r">${fmt(A.check.totals.vat)}</td><td class="r">${fmt(A.check.totals.amount)}</td></tr>`:''}
+   ${C?`<tr><td>DACC CSV</td><td class="r">${C.data.invoices.length}</td><td class="r">${fmt(C.data.vat)}</td><td class="r">${fmt(C.data.total)}</td></tr>`:''}
+   ${M?`<tr><td>MPOS Excel</td><td class="r">${mp.length}</td><td class="r">${fmt(mt.vat)}</td><td class="r">${fmt(mt.total)}</td></tr>`:''}
+   ${C&&M?`<tr class="tot"><td>DACC CSV + MPOS</td><td class="r">${C.data.invoices.length+mp.length}</td><td class="r">${fmt(C.data.vat+mt.vat)}</td><td class="r">${fmt(C.data.total+mt.total)}</td></tr>`:''}</table></div>`;
+  // PDF vs CSV
+  if(A&&C){const c=K.comparePdfCsv(A.rows,C.data),bad=c.onlyPdf.length+c.onlyCsv.length+c.amt.length+c.vat.length+c.name.length;
+    h+=I(!bad&&Math.abs(c.pdfTotal-c.csvTotal)<0.011,'DACC PDF vs DACC CSV',
+      `${c.matched} of ${A.rows.length} invoices matched by SI number. Totals ${fmt(c.pdfTotal)} vs ${fmt(c.csvTotal)}.`
+      +(c.onlyPdf.length?`<br>Only in PDF: ${esc(c.onlyPdf.slice(0,8).join(', '))}${c.onlyPdf.length>8?'…':''}`:'')
+      +(c.onlyCsv.length?`<br>Only in CSV: ${esc(c.onlyCsv.slice(0,8).join(', '))}${c.onlyCsv.length>8?'…':''}`:'')
+      +(c.amt.length?`<br>Amount differs (${c.amt.length}): ${esc(L(c.amt,x=>x.si.slice(-5)+' PDF '+fmt(x.pdf)+' / CSV '+fmt(x.csv)))}`:'')
+      +(c.vat.length?`<br>VAT differs (${c.vat.length}): ${esc(L(c.vat,x=>x.si.slice(-5)+' PDF '+fmt(x.pdf)+' / CSV '+fmt(x.csv)))}`:'')
+      +(c.name.length?`<br>Payor differs (${c.name.length}): ${esc(L(c.name,x=>x.si.slice(-5)+' “'+x.pdf+'” / “'+x.csv+'”'))}`:''));
+    if(c.nameSpacing.length)h+=W('Payor spelling differs only by spaces',`${esc(L(c.nameSpacing,x=>x.si.slice(-5)+' “'+x.pdf+'” / “'+x.csv+'”'))}. Amounts agree.`);
+    const t=C.data.trailer;if(t)h+=I(Math.abs(t.total-C.data.total)<0.011&&t.lines===C.data.lines,'CSV control line',`File says ${fmt(t.total)} over ${t.lines} lines; the rows add up to ${fmt(C.data.total)} over ${C.data.lines} lines.${C.data.hdrMismatch.length?' '+C.data.hdrMismatch.length+' invoice(s) where the header amount differs from its lines.':''}`)}
+  // MPOS integrity
+  if(M){const ok=mt.series.every(s=>!s.gaps&&!s.dups)&&!mt.vatBad.length&&!mt.rateBad.length;
+    h+=I(ok,'MPOS receipts integrity',mt.series.map(s=>`${esc(s.series)}: ${s.count} receipts (${s.first}–${s.last}), ${s.gaps} missing, ${s.dups} duplicate`).join('<br>')
+      +`<br>VAT not 12% of primary: ${mt.vatBad.length}. Amount differs from rate × qty: ${mt.rateBad.length}. Statuses: ${esc(Object.entries(mt.statuses).map(([k,v])=>k+' '+v).join(', '))}.`)}
+  // grid
+  if(C&&M){
+    {const g=K.byDayUser(C.data,mp),users=[...new Set(g.map(x=>x.user))].sort(),gf=cmpUser?g.filter(x=>x.user===cmpUser):g;
+    const days={};gf.forEach(x=>{const d=days[x.day]=days[x.day]||{day:x.day,dacc:0,mpos:0,dn:0,mn:0};d.dacc+=x.dacc;d.mpos+=x.mpos;d.dn+=x.daccN;d.mn+=x.mposN});
+    const D=Object.values(days).sort((a,b)=>a.day.localeCompare(b.day)),T=D.reduce((a,d)=>({dacc:a.dacc+d.dacc,mpos:a.mpos+d.mpos,dn:a.dn+d.dn,mn:a.mn+d.mn}),{dacc:0,mpos:0,dn:0,mn:0});
+    const U=users.map(u=>{const r=g.filter(x=>x.user===u);return {u,dacc:r.reduce((a,x)=>a+x.dacc,0),mpos:r.reduce((a,x)=>a+x.mpos,0)}});
+    h+=W('MPOS receipts are not inside the DACC',`The MPOS invoices (SI-3409/3410/3411) do not appear in the DACC report, so the two are shown side by side as separate collections, not matched to each other. Tell me if some DACC lines are meant to cover the MPOS cash.`)
+      +`<div class="card" style="overflow-x:auto"><b>By cashier</b><table><tr><th>Cashier</th><th class="r">DACC</th><th class="r">MPOS</th><th class="r">Total</th></tr>${U.map(x=>`<tr><td>${esc(x.u)}</td><td class="r">${fmt(x.dacc)}</td><td class="r">${fmt(x.mpos)}</td><td class="r">${fmt(x.dacc+x.mpos)}</td></tr>`).join('')}</table></div>
+      <div class="row"><select onchange="cmpUser=this.value;view()"><option value="">All cashiers</option>${users.map(u=>`<option ${cmpUser===u?'selected':''}>${esc(u)}</option>`).join('')}</select><button class="btn sec" onclick="exportCmp()">Download CSV</button></div>
+      <div class="card" style="overflow-x:auto"><b>By day</b><table><tr><th>Day</th><th class="r">DACC</th><th class="r">MPOS</th><th class="r">Total</th></tr>${D.map(d=>`<tr><td>${d.day.slice(5)}</td><td class="r">${fmt(d.dacc)}<br><small class="mut">${d.dn}</small></td><td class="r">${fmt(d.mpos)}<br><small class="mut">${d.mn}</small></td><td class="r">${fmt(d.dacc+d.mpos)}</td></tr>`).join('')}
+      <tr class="tot"><td>Total</td><td class="r">${fmt(T.dacc)}</td><td class="r">${fmt(T.mpos)}</td><td class="r">${fmt(T.dacc+T.mpos)}</td></tr></table></div>`}}
+  else if(!C||!M)h+=`<p class="mut">Load all three sources to see the day-by-day comparison.</p>`;
+  return h}
+function exportCmp(){const g=KM.byDayUser(S.cmp.csv.data,hydrateMpos(S.cmp.mpos.rows));
+  const rows=[['day','cashier','dacc_invoices','dacc_total','mpos_receipts','mpos_total','combined'],...g.map(x=>[x.day,x.user,x.daccN,x.dacc,x.mposN,x.mpos,x.total])];
+  saveText('compare-'+today()+'.csv',rows.map(r=>r.map(q).join(',')).join('\n'))}
 
 view();if(tab==='abs')absTbl();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
