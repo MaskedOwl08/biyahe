@@ -175,7 +175,7 @@
     const pa=$('printArea'); pa.innerHTML='';
     let copies=[...document.querySelectorAll('.cp:checked')].map(c=>c.value); if(!copies.length) copies=[''];
     const ls=[...document.querySelectorAll('#orig .label')], two=$('lay').value==='a4', seq=[];
-    if($('ord').value==='copy') copies.forEach(c=>{ ls.forEach(l=>seq.push([l,c])); if(two && ls.length%2) seq.push([null,'']); });
+    if($('ord').value==='copy' && ls.length>1) copies.forEach(c=>{ ls.forEach(l=>seq.push([l,c])); if(two && ls.length%2) seq.push([null,'']); });
     else ls.forEach(l=>copies.forEach(c=>seq.push([l,c])));
     seq.forEach(([l,c],i)=>{
       const n = l ? l.cloneNode(true) : document.createElement('div');
