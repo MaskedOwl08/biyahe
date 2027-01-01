@@ -211,9 +211,11 @@
   function perSeries(){
     if(!MP){alert('Load the MPOS Excel file on the label first.');return}
     const ss=[...new Set(MP.rows.map(r=>seriesOf(r.inv)).filter(Boolean))].sort();
+    [...document.querySelectorAll('#orig .label')].slice(1).forEach(l=>l.remove());   // start clean: exactly one label per series
     const first=document.querySelector('#orig .label'); first.querySelector('.sk').value=ss[0]; fillFromMpos(first);
     let last=first;
     ss.slice(1).forEach(sv=>{ last.querySelector('.dup').click(); const n=last.nextElementSibling; n.querySelector('.uk').value=first.querySelector('.uk').value; n.querySelector('.sk').value=sv; fillFromMpos(n); last=n; });
+    size();
   }
   async function loadMposFile(file,label){
     const msg=label.querySelector('.msg'); msg.className='msg'; msg.textContent='Reading...';
@@ -222,7 +224,7 @@
       const cnt={}; MP.rows.forEach(r=>{const k=r.day.slice(0,7); cnt[k]=(cnt[k]||0)+1});
       const top=Object.entries(cnt).sort((x,y)=>y[1]-x[1])[0];
       if(top){ const [yy,mm]=top[0].split('-'); $('my').value=MN[+mm-1]; $('yr').value=+yy; applyDates(); }
-      refreshUsers(); document.querySelectorAll('#orig .label').forEach(l=>{ if(l.querySelector('.uk')) fillFromMpos(l); }); }
+      refreshUsers(); document.querySelectorAll('#orig .label').forEach(l=>{ if(l.querySelector('.uk')) fillFromMpos(l); }); perSeries(); }
     catch(err){ msg.className='msg err'; msg.textContent=err.message; }
   }
 
