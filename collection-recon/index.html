@@ -8,6 +8,7 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0f172a">
 <link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 :root{--bg:#0f172a;--card:#1e293b;--line:#334155;--tx:#e2e8f0;--mut:#94a3b8;--ok:#34d399;--bad:#f87171;--warn:#fbbf24;--acc:#38bdf8}
 *{box-sizing:border-box}
@@ -49,7 +50,7 @@ details summary{cursor:pointer;color:var(--acc);margin-top:6px}
 </style>
 </head>
 <body>
-<header><h1>🧾 Collection Reconciliation</h1><span class="mut" id="cnt"></span></header>
+<header><h1 style="display:flex;align-items:center;gap:10px"><img src="icon.svg" alt="" width="30" height="30" style="border-radius:7px">Collection Reconciliation</h1><span class="mut" id="cnt"></span></header>
 <main id="app"></main>
 <nav id="nav"></nav>
 <script>
