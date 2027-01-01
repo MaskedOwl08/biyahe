@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>TMO Cuyo Admin Hub</title>
+<link rel="icon" href="tmo-mark.png">
 <meta name="theme-color" content="#050B2E">
 <style>
 :root{
@@ -29,7 +30,7 @@ aside{
 .brand{display:flex;gap:12px;align-items:center;padding:22px 22px 14px}
 .logo{
   width:50px;height:50px;border-radius:50%;display:grid;place-items:center;font-size:26px;
-  background:linear-gradient(135deg,#0E7490,#083344);border:2px solid rgba(255,255,255,.25);
+  background:#fff;overflow:hidden;border:2px solid rgba(255,255,255,.25);
 }
 .brand b{display:block;font-size:17px}
 .brand small{color:var(--muted);font-size:12.5px}
@@ -172,14 +173,14 @@ main{flex:1;min-width:0;padding:28px 32px 60px;max-width:1500px}
 <aside>
   <div class="brand">
     <!-- To use an official logo: replace the emoji with <img src="tmo-logo.png" style="width:100%;border-radius:50%"> -->
-    <div class="logo" id="logo">⚓</div>
+    <div class="logo" id="logo"><img src="tmo-mark.png" alt="TMO Cuyo" style="width:88%;height:88%;object-fit:contain"></div>
     <div><b>TMO Cuyo Admin Hub</b><small>Terminal Management Office · Cuyo, Palawan</small></div>
   </div>
   <nav id="nav"></nav>
   <div class="me">
     <div class="avatar" id="avatar">A</div>
     <div class="who"><b id="who">Administrator</b><small>Terminal Management Office</small></div>
-    <button title="Log out" onclick="logout()">⎋</button>
+    <button title="Log out" onclick="logout()"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H5a2 2 0 00-2 2v12a2 2 0 002 2h4M16 8l4 4-4 4M20 12H9"/></svg></button>
   </div>
 </aside>
 

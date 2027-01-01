@@ -1,4 +1,5 @@
 /* TMO Cuyo shared module shell: icon rail, header, tabs, storage (Firestore + offline fallback), print, modal */
+(function(){if(!document.querySelector('link[rel~=icon]')){const l=document.createElement('link');l.rel='icon';l.href='tmo-mark.png';document.head.appendChild(l)}})();
 const TMO=(()=>{
 const FIREBASE_CONFIG={apiKey:"AIzaSyA3ix9PAsO3HzCP6eMJiXpDCMaNH4RraVY",authDomain:"biyahe-e4f9f.firebaseapp.com",projectId:"biyahe-e4f9f",appId:"1:422252815402:web:3aa2ad15743a4b71020f53"};
 const ICON={
@@ -49,7 +50,7 @@ function page(c){
   document.title=c.title+' · TMO Cuyo';
   document.body.innerHTML=`
    <div class="gate show" id="gate"><div><h1>⚓ TMO Cuyo</h1><p id="gateMsg">Checking sign-in…</p><span id="gateAct"></span></div></div>
-   <nav class="rail"><div class="lg">⚓</div>${MODS.map(m=>`<a class="i ${m[0]===c.mod?'on':''}" href="${m[3]}" title="${m[2]}">${svg(m[1])}</a>`).join('')}<div class="sp"></div><div class="av" id="av" title="">A</div><a class="i" href="#" id="lo" title="Log out" onclick="TMOAuth.logout();return false">${svg('out')}</a></nav>
+   <nav class="rail"><div class="lg"><img src="tmo-mark.png" alt="TMO Cuyo"></div>${MODS.map(m=>`<a class="i ${m[0]===c.mod?'on':''}" href="${m[3]}" title="${m[2]}">${svg(m[1])}</a>`).join('')}<div class="sp"></div><div class="av" id="av" title="">A</div><a class="i" href="#" id="lo" title="Log out" onclick="TMOAuth.logout();return false">${svg('out')}</a></nav>
    <div class="main"><div class="shell">
      <div class="hd"><h1>${esc(c.title)}</h1><span class="sync" id="sync">Connecting…</span><span id="actions">${c.actions||''}</span></div>
      <div class="tabs" id="tabs"></div><div class="body" id="body"></div></div></div>
