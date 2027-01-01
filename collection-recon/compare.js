@@ -82,9 +82,10 @@ const dateCell=v=>typeof v==='number'?isoFromSerial(v):v instanceof Date?v.toISO
 export function parseManual(sheets){
   const rdc=sheets['RDC'],bd=sheets['BREAKDOWN (RDC)'];
   if(!rdc||!bd)throw new Error('Workbook needs sheets named "RDC" and "BREAKDOWN (RDC)". Is this the TMO collection report?');
-  const rows=[];
+  const rows=[],rdcMpos=[];
   rdc.forEach((r,i)=>{
     const series=String(r[1]||''),no=String(r[3]??'').trim();
+    if(/^SI-\d{4}$/.test(series)&&num(r[8])>0){const dt=dateCell(r[0]);rdcMpos.push({day:dt?parseInt(dt.slice(8,10),10):0,series,row:i+1,total:r2(num(r[8]))})}
     if(!series.startsWith('SI-TP37')||!/^\d+$/.test(no))return;
     rows.push({si:'SI-TP37-'+no.padStart(12,'0'),date:dateCell(r[0]),payor:String(r[5]||'').trim(),amt:r2(num(r[8])),vat:r2(num(r[9])),coll:String(r[21]||r[23]||'').trim(),row:i+1})});
   const bdReg=[],bdMpos=[];let day=null;
@@ -94,7 +95,7 @@ export function parseManual(sheets){
     const s=String(r[2]||'');if(!day||!s)return;
     if(s==='SI-TP37'){[[6,'RCAA'],[7,'ABY'],[8,'MJMG']].forEach(([c,n])=>bdReg.push({day,coll:n,amt:r2(num(r[c])),row,col:'ABCDEFGHIJ'[c]}))}
     else if(/^SI-\d{4}$/.test(s))bdMpos.push({day,series:s,total:r2(num(r[9])),from:r[3],to:r[5],row})});
-  return {rows,bdReg,bdMpos}}
+  return {rows,bdReg,bdMpos,rdcMpos}}
 
 export function compareManual(man,csv,mposRows){
   const M=new Map(),dupSi=[];
@@ -116,7 +117,7 @@ export function compareManual(man,csv,mposRows){
   // MPOS: manual day x device vs MPOS export
   const mp=new Map();bdKey(mp,man.bdMpos,'manual',r=>r.day+'|'+r.series,r=>r.total);
   mposRows.forEach(r=>{const s=r.inv.slice(0,7),k=parseInt(r.day.slice(8,10),10)+'|'+s;const e=mp.get(k)||mp.set(k,{manual:0,ref:0}).get(k);e.ref+=r.gross});
-  const mposDiff=[...mp].map(([k,v])=>{const loc=man.bdMpos.find(r=>r.day+'|'+r.series===k)||{};return {day:+k.split('|')[0],series:k.split('|')[1],manual:r2(v.manual),mpos:r2(v.ref),diff:r2(v.manual-v.ref),row:loc.row}}).filter(x=>Math.abs(x.diff)>0.011).sort((a,b)=>a.day-b.day);
+  const mposDiff=[...mp].map(([k,v])=>{const loc=man.bdMpos.find(r=>r.day+'|'+r.series===k)||{};const rr=(man.rdcMpos||[]).find(z=>z.day===+k.split('|')[0]&&z.series===k.split('|')[1]);return {day:+k.split('|')[0],series:k.split('|')[1],manual:r2(v.manual),mpos:r2(v.ref),diff:r2(v.manual-v.ref),row:loc.row,rdcRow:rr&&rr.row}}).filter(x=>Math.abs(x.diff)>0.011).sort((a,b)=>a.day-b.day);
   const sum=a=>r2(a.reduce((s,x)=>s+x,0));
   return {invoices:M.size,dupSi,missing,extra,amt,vat,date,coll,regDiff,mposDiff,
     manualRegular:sum(man.bdReg.map(x=>x.amt)),manualMpos:sum(man.bdMpos.map(x=>x.total)),
@@ -132,13 +133,14 @@ export function buildRef(pdfRows,csv){
   return {invoices,total:r2(invoices.reduce((a,x)=>a+x.amt,0)),vat:r2(invoices.reduce((a,x)=>a+x.vat,0)),level:1,
     noDate:invoices.filter(x=>!x.date).length,missingInCsv:invoices.filter(x=>!x.inCsv)}}
 
-/* Every correction needed in the manual workbook, with sheet / row / column. */
+/* Every correction needed in the manual workbook. Written for the TMO template: RDC column D (SI no.) and the
+   BREAKDOWN (RDC) sheet are formulas, collector is typed in RDC column V, MPOS amounts are typed on the RDC MPOS rows. */
 export function buildFixes(c,monthName='Dec'){
   const P=n=>'₱'+n.toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
   const sh=x=>'SI '+x.slice(-5),nm=s=>String(s||'').replace(/\s+/g,'').toUpperCase();
   const F=[],typoRows=new Set(),typoSi=new Set();
   c.amt.forEach(x=>{const m=c.missing.find(y=>Math.abs(y.amt-x.manual)<0.011&&nm(y.payor)===nm(x.payor));
-    if(m){typoRows.add(x.row);typoSi.add(x.si);typoSi.add(m.si);F.push({sheet:'RDC',at:'row '+x.row,order:x.row,text:`SI number is wrong: change ${sh(x.si)} to ${sh(m.si)} (${x.payor}, ${P(x.manual)}).`})}
+    if(m){typoRows.add(x.row);typoSi.add(x.si);typoSi.add(m.si);F.push({sheet:'RDC',at:'row '+x.row+', column D',order:x.row,text:`The SI number shows ${sh(x.si)} but should be ${sh(m.si)} (${x.payor}, ${P(x.manual)}). Column D is a formula, so do not type over it: copy the formula from D${x.row+1} up into D${x.row}.`})}
     else F.push({sheet:'RDC',at:'row '+x.row,order:x.row,text:`Amount for ${sh(x.si)} (${x.payor}) should be ${P(x.dacc)}, not ${P(x.manual)}.`})});
   c.vat.forEach(x=>{if(!typoRows.has(x.row))F.push({sheet:'RDC',at:'row '+x.row,order:x.row,text:`VAT for ${sh(x.si)} (${x.payor}) should be ${P(x.dacc)}, not ${P(x.manual)}.`})});
   c.date.forEach(x=>F.push({sheet:'RDC',at:sh(x.si),order:0,text:`Date for ${sh(x.si)} (${x.payor}) should be ${x.dacc}, not ${x.manual}.`}));
@@ -146,8 +148,9 @@ export function buildFixes(c,monthName='Dec'){
   c.extra.forEach(x=>F.push({sheet:'RDC',at:'row '+x.row,order:x.row,text:`${sh(x.si)} (${x.payor}, ${P(x.amt)}) is not in the DACC. Check the SI number.`}));
   c.dupSi.filter(d=>!typoSi.has(d.si)).forEach(d=>F.push({sheet:'RDC',at:'rows '+d.rows.join(' and '),order:d.rows[0],text:`SI number ${sh(d.si)} is entered twice (${d.payor}). Remove one or correct its number.`}));
   const by={};c.coll.forEach(x=>{const k=x.manual+'>'+x.want+'|'+x.date;(by[k]=by[k]||[]).push(x)});
-  Object.values(by).forEach(a=>{const w=a[0];F.push({sheet:'RDC',at:'rows '+a.map(x=>x.row).sort((p,q)=>p-q).join(', '),order:a[0].row,text:`Collector is ${w.manual} but should be ${w.want} on ${w.date} (${a.map(x=>sh(x.si)).join(', ')}; ${P(a.reduce((t,x)=>t+x.amt,0))}).`})});
-  c.regDiff.forEach(x=>F.push({sheet:'BREAKDOWN (RDC)',at:x.row?`row ${x.row}, column ${x.col}`:`${monthName} ${x.day}`,order:x.row||0,text:`${monthName} ${x.day}, ${x.coll}: change ${P(x.manual)} to ${P(x.dacc)}.`}));
-  c.mposDiff.forEach(x=>F.push({sheet:'BREAKDOWN (RDC)',at:x.row?`row ${x.row}, column J`:`${monthName} ${x.day}`,order:x.row||0,text:`${monthName} ${x.day}, ${x.series}: change ${P(x.manual)} to ${P(x.mpos)} (the receipts add up to ${P(x.mpos)}).`}));
-  const order={'RDC':0,'BREAKDOWN (RDC)':1};
-  return F.sort((a,b)=>(order[a.sheet]-order[b.sheet])||a.order-b.order)}
+  Object.values(by).forEach(a=>{const w=a[0];F.push({sheet:'RDC',at:'rows '+a.map(x=>x.row).sort((p,q)=>p-q).join(', ')+', column V',order:a[0].row,text:`Type ${w.want} in the COLLECTOR column (V). It shows ${w.manual} on ${w.date} (${a.map(x=>sh(x.si)).join(', ')}; ${P(a.reduce((t,x)=>t+x.amt,0))}).`})});
+  c.mposDiff.forEach(x=>F.push({sheet:'RDC',at:x.rdcRow?`MPOS row ${x.rdcRow}`:`${monthName} ${x.day} ${x.series}`,order:x.rdcRow||5e8,text:`${monthName} ${x.day}, ${x.series}: the amounts typed on this row add up to ${P(x.manual)}, but the MPOS receipts total ${P(x.mpos)} (${P(Math.abs(x.diff))} ${x.diff>0?'too high':'too low'}). Re-check the figures typed in columns J to T.`}));
+  const auto=[];
+  c.regDiff.forEach(x=>auto.push(`${monthName} ${x.day}, ${x.coll}: should read ${P(x.dacc)} (now ${P(x.manual)})${x.row?` in row ${x.row}, column ${x.col}`:''}.`));
+  c.mposDiff.forEach(x=>auto.push(`${monthName} ${x.day}, ${x.series}: should read ${P(x.mpos)} (now ${P(x.manual)})${x.row?` in row ${x.row}, column J`:''}.`));
+  const out=F.sort((a,b)=>a.order-b.order);out.auto=auto;return out}

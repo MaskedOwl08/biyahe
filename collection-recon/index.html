@@ -344,13 +344,14 @@ function manualSection(K,mp,ref){
   h+=I(!c.mposDiff.length,'Manual MPOS vs MPOS export',c.mposDiff.length?`Day and device totals that differ:`+list(c.mposDiff,x=>`Dec ${x.day} ${esc(x.series)}: manual ${fmt(x.manual)}, export ${fmt(x.mpos)} (${fmt(x.diff)})${x.mpos===0&&x.day>lastDay?' — the export has nothing after '+c.mposLastDay.slice(5):''}`,8):'Every day and device total matches the MPOS export.');
   const fx=K.buildFixes(c);
   h+=fx.length?`<div class="card" id="fixlist"><b>Fix list for the manual report (${fx.length})</b><p class="mut" style="margin:4px 0 8px">Make these changes in the workbook, then load it again to re-check.</p>
-    ${['RDC','BREAKDOWN (RDC)'].map(sn=>{const a=fx.filter(f=>f.sheet===sn);return a.length?`<div style="margin-top:8px"><b>Sheet “${sn}”</b>${a.map(f=>`<div style="display:flex;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)"><span>☐</span><div><span class="mut">${esc(f.at)}</span><br>${esc(f.text)}</div></div>`).join('')}</div>`:''}).join('')}
+    <div style="margin-top:8px"><b>Sheet “RDC”</b>${fx.map(f=>`<div style="display:flex;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)"><span>☐</span><div><span class="mut">${esc(f.at)}</span><br>${esc(f.text)}</div></div>`).join('')}</div>
+    ${fx.auto.length?`<div style="margin-top:12px"><b>Sheet “BREAKDOWN (RDC)”: do not type here</b><p class="mut" style="margin:2px 0">These cells are formulas. They should update by themselves once the RDC sheet is fixed:</p><ul style="margin:4px 0;padding-left:18px">${fx.auto.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`:''}
     <div class="row noprint"><button class="btn sec" onclick="copyFixes()">Copy as text</button><button class="btn sec" onclick="printFixes()">Print</button></div></div>`
    :I(true,'Fix list','Nothing to fix: the manual report agrees with the DACC and the MPOS receipts.');
   return h}
 function fixText(){const man=S.cmp.manual.data,ref=KM.buildRef(S.abs?S.abs.rows:null,S.cmp.csv?S.cmp.csv.data:null),c=KM.compareManual(man,ref,hydrateMpos(S.cmp.mpos.rows));
-  const fx=KM.buildFixes(c);let t='Fix list for the manual report ('+fx.length+')\n';
-  ['RDC','BREAKDOWN (RDC)'].forEach(sn=>{const a=fx.filter(f=>f.sheet===sn);if(a.length)t+='\nSheet "'+sn+'"\n'+a.map(f=>'[ ] '+f.at+': '+f.text).join('\n')+'\n'});return t}
+  const fx=KM.buildFixes(c);let t='Fix list for the manual report ('+fx.length+')\n\nSheet "RDC"\n'+fx.map(f=>'[ ] '+f.at+': '+f.text).join('\n')+'\n';
+  if(fx.auto.length)t+='\nSheet "BREAKDOWN (RDC)": do not type here. These are formulas and should update once RDC is fixed:\n'+fx.auto.map(x=>'- '+x).join('\n')+'\n';return t}
 function copyFixes(){dlg('Select all and copy.',[{n:'t',l:'Fix list',t:'area',v:fixText()}],{cancel:false,ok:'Close',extra:'<button class="btn sec" type="button" data-copy>Copy</button>'})}
 function printFixes(){document.body.classList.add('printfix');try{window.print()}finally{setTimeout(()=>document.body.classList.remove('printfix'),500)}}
 
