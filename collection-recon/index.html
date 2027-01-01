@@ -292,8 +292,7 @@ function vCmp(){
    if(A)bars.push({n:'DACC PDF (Level 1)',v:A.check.totals.amount,c:A.rows.length,col:'#38bdf8'});
    if(C)bars.push({n:'DACC CSV (Level 2)',v:C.data.total,c:C.data.invoices.length,col:'#818cf8'});
    if(M)bars.push({n:'MPOS Excel',v:mt.total,c:mp.length,col:'#fbbf24'});
-   const expV=ref&&M?ref.total+mt.total:(ref?ref.total:null),expC=ref&&M?ref.invoices.length+mp.length:(ref?ref.invoices.length:null);
-   if(ref&&M)bars.push({n:'Expected (DACC + MPOS)',v:expV,c:expC,col:'#34d399'});
+   if(ref)bars.push({n:'Expected (DACC, Level 1)',v:ref.total,c:ref.invoices.length,col:'#34d399'});
    if(mRows)bars.push({n:'Manual collection report',v:mRows.reduce((a,r)=>a+(+r.amt||0),0),c:mRows.length,col:'#f472b6'});
    if(bars.length>1){
      const mx=Math.max(...bars.map(b=>b.v))||1,mc=Math.max(...bars.map(b=>b.c))||1;
