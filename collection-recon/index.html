@@ -34,6 +34,9 @@ th{color:var(--mut);font-weight:500;font-size:12px}
 .x{background:none;border:0;color:var(--mut);cursor:pointer;font-size:16px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.row>*{width:auto;flex:1;min-width:120px}
 .mut{color:var(--mut)}.neg{color:var(--bad)}.pos{color:var(--warn)}
+.detail td{background:#172033;font-size:12px;color:var(--mut)}tr.g{cursor:pointer}
+.dup{color:var(--warn)}
+@media print{nav,form,.row,header button,.x,.noprint{display:none!important}body{background:#fff;color:#000}.card{background:#fff;border-color:#999;color:#000}td,th{color:#000!important}.detail td{background:#fff}}
 .empty{text-align:center;color:var(--mut);padding:30px}
 </style>
 </head>
@@ -44,7 +47,7 @@ th{color:var(--mut);font-weight:500;font-size:12px}
 <script>
 const K='recon.v1';
 let S=JSON.parse(localStorage.getItem(K)||'null')||{col:[],rem:[],rec:{}};
-let tab='recon',flt={from:'',to:'',who:'',st:''};
+let opened=new Set(),tab='recon',flt={from:'',to:'',who:'',st:''};
 const save=()=>localStorage.setItem(K,JSON.stringify(S));
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -89,12 +92,15 @@ function vRecon(){
     <input type="date" value="${flt.from}" onchange="flt.from=this.value;view()" title="From">
     <input type="date" value="${flt.to}" onchange="flt.to=this.value;view()" title="To">
     <select onchange="flt.who=this.value;view()"><option value="">All collectors</option>${who.map(w=>`<option ${flt.who===w?'selected':''}>${esc(w)}</option>`).join('')}</select>
-    <select onchange="flt.st=this.value;view()"><option value="">All statuses</option>${['short','over','balanced','done'].map(s=>`<option value="${s}" ${flt.st===s?'selected':''}>${s==='done'?'reconciled':s}</option>`).join('')}</select></div>
+    <select onchange="flt.st=this.value;view()"><option value="">All statuses</option>${['short','over','balanced','done'].map(s=>`<option value="${s}" ${flt.st===s?'selected':''}>${s==='done'?'reconciled':s}</option>`).join('')}</select><button class="btn sec" onclick="window.print()">Print report</button></div>
    ${g.length?`<div class="card" style="overflow-x:auto"><table><tr><th>Date</th><th>Collector</th><th class="r">Collected</th><th class="r">Remitted</th><th class="r">Diff</th><th>Status</th><th></th></tr>
-   ${g.map(x=>`<tr><td>${x.date}</td><td>${esc(x.who)}${x.note?`<br><small class="mut">${esc(x.note)}</small>`:''}</td><td class="r">${fmt(x.col)}<br><small class="mut">${x.nc} item${x.nc==1?'':'s'}</small></td><td class="r">${fmt(x.rem)}<br><small class="mut">${x.nr} item${x.nr==1?'':'s'}</small></td><td class="r ${diffCls(x.diff)}">${fmt(x.diff)}</td><td>${pill(x.status)}</td>
-   <td>${x.status==='done'?`<button class="x" title="Reopen" onclick="reopen('${esc(x.k)}')">↺</button>`:`<button class="x" title="Mark reconciled" onclick="reconcile('${esc(x.k)}',${x.diff})">✓</button>`}</td></tr>`).join('')}</table></div>`
+   ${g.map(x=>`<tr class="g" onclick="tog('${esc(x.k)}')"><td>${x.date}</td><td>${opened.has(x.k)?'▾':'▸'} ${esc(x.who)}${x.note?`<br><small class="mut">${esc(x.note)}</small>`:''}</td><td class="r">${fmt(x.col)}<br><small class="mut">${x.nc} item${x.nc==1?'':'s'}</small></td><td class="r">${fmt(x.rem)}<br><small class="mut">${x.nr} item${x.nr==1?'':'s'}</small></td><td class="r ${diffCls(x.diff)}">${fmt(x.diff)}</td><td>${pill(x.status)}</td>
+   <td>${x.status==='done'?`<button class="x" title="Reopen" onclick="event.stopPropagation();reopen('${esc(x.k)}')">↺</button>`:`<button class="x" title="Mark reconciled" onclick="event.stopPropagation();reconcile('${esc(x.k)}',${x.diff})">✓</button>`}</td></tr>${opened.has(x.k)?detail(x):''}`).join('')}</table></div>`
    :`<div class="empty">Nothing to reconcile yet.<br>Add collections and remittances, or import a CSV.</div>`}`;
 }
+function tog(k){opened.has(k)?opened.delete(k):opened.add(k);view()}
+function detail(x){const it=(t,l)=>S[t].filter(e=>key(e.date,e.who)===x.k).map(e=>`<tr class="detail"><td colspan="2">${l}${e.ref?' · '+esc(e.ref):''}</td><td colspan="2" class="r">${fmt(e.amt)}</td><td colspan="3"></td></tr>`).join('');
+  return it('col','Collection')+it('rem','Remittance')}
 function reconcile(k,d){
   let note='';
   if(d!==0){note=prompt('Variance of '+fmt(d)+'. Add a note explaining it:','');if(note===null)return}
@@ -112,11 +118,18 @@ function vList(t){
    <button class="btn">Add ${t==='col'?'collection':'remittance'}</button></form>
    <datalist id="names">${names.map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
    ${L.length?`<div class="card" style="overflow-x:auto"><table><tr><th>Date</th><th>Collector</th><th>Ref</th><th class="r">Amount</th><th></th></tr>
-   ${L.map(x=>`<tr><td>${x.date}</td><td>${esc(x.who)}</td><td>${esc(x.ref)}</td><td class="r">${fmt(x.amt)}</td><td><button class="x" onclick="del('${t}','${x.id}')">✕</button></td></tr>`).join('')}</table></div>`
+   ${L.map(x=>`<tr><td>${x.date}</td><td>${esc(x.who)}</td><td>${esc(x.ref)}${x.ref&&L.filter(y=>y.ref.toLowerCase()===x.ref.toLowerCase()).length>1?' <span class="dup" title="Duplicate reference">⚠</span>':''}</td><td class="r">${fmt(x.amt)}</td><td style="white-space:nowrap"><button class="x" title="Edit" onclick="edit('${t}','${x.id}')">✎</button><button class="x" onclick="del('${t}','${x.id}')">✕</button></td></tr>`).join('')}</table></div>`
    :`<div class="empty">No ${t==='col'?'collections':'remittances'} yet.</div>`}`;
 }
 function addItem(e,t){e.preventDefault();const f=new FormData(e.target);
   S[t].push({id:uid(),date:f.get('date'),who:f.get('who').trim(),ref:f.get('ref').trim(),amt:parseFloat(f.get('amt'))});save();view()}
+function edit(t,id){const x=S[t].find(e=>e.id===id);if(!x)return;
+  const date=prompt('Date (YYYY-MM-DD)',x.date);if(date===null)return;
+  const who=prompt('Collector',x.who);if(who===null)return;
+  const ref=prompt('Reference',x.ref);if(ref===null)return;
+  const amt=parseFloat(prompt('Amount',x.amt));
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!who.trim()||!(amt>0)){alert('Invalid date, collector or amount. No changes made.');return}
+  Object.assign(x,{date,who:who.trim(),ref:ref.trim(),amt});save();view()}
 function del(t,id){if(confirm('Delete this entry?')){S[t]=S[t].filter(x=>x.id!==id);save();view()}}
 
 function vData(){return `<div class="card"><b>Export</b><p class="mut">Download everything as CSV (columns: type, date, collector, ref, amount).</p>
