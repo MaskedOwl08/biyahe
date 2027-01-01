@@ -37,6 +37,9 @@ th{color:var(--mut);font-weight:500;font-size:12px}
 .detail td{background:#172033;font-size:12px;color:var(--mut)}tr.g{cursor:pointer}
 .dup{color:var(--warn)}
 @media print{nav,form,.row,header button,.x,.noprint{display:none!important}body{background:#fff;color:#000}.card{background:#fff;border-color:#999;color:#000}td,th{color:#000!important}.detail td{background:#fff}}
+.ok{color:var(--ok)}.bd{color:var(--bad)}
+.chk{display:flex;gap:10px;align-items:flex-start}.chk>span:first-child{font-size:20px;line-height:1.1}
+details summary{cursor:pointer;color:var(--acc);margin-top:6px}
 .empty{text-align:center;color:var(--mut);padding:30px}
 </style>
 </head>
@@ -47,7 +50,8 @@ th{color:var(--mut);font-weight:500;font-size:12px}
 <script>
 const K='recon.v1';
 let S=JSON.parse(localStorage.getItem(K)||'null')||{col:[],rem:[],rec:{}};
-let opened=new Set(),tab='recon',flt={from:'',to:'',who:'',st:''};
+S.abs=S.abs||null;
+let absQ='',opened=new Set(),tab='recon',flt={from:'',to:'',who:'',st:''};
 const save=()=>localStorage.setItem(K,JSON.stringify(S));
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -71,9 +75,10 @@ const diffCls=d=>d<0?'neg':d>0?'pos':'';
 
 function view(){
   $('#cnt').textContent=S.col.length+' collections · '+S.rem.length+' remittances';
-  $('#nav').innerHTML=[['recon','Reconcile'],['col','Collections'],['rem','Remittances'],['data','Import/Export']]
+  $('#nav').innerHTML=[['recon','Reconcile'],['col','Collections'],['rem','Remittances'],['abs','Abstract'],['data','Import/Export']]
    .map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';view()">${l}</button>`).join('');
-  $('#app').innerHTML={recon:vRecon,col:()=>vList('col'),rem:()=>vList('rem'),data:vData}[tab]();
+  const _t=tab;$('#app').innerHTML={recon:vRecon,col:()=>vList('col'),rem:()=>vList('rem'),abs:vAbs,data:vData}[tab]();
+  if(_t==='abs')absTbl();
 }
 
 function vRecon(){
@@ -165,9 +170,57 @@ function demo(){const d=n=>{const x=new Date();x.setDate(x.getDate()-n);return x
   A('col',d(0),'Ben','OR-201',3000);A('rem',d(0),'Ben','DEP-56',2800);
   A('col',d(1),'Ana','OR-099',1500);A('rem',d(1),'Ana','DEP-50',1600);
   A('col',d(1),'Ben','OR-198',900);save();tab='recon';view()}
-function wipe(){if(confirm('Erase ALL data? This cannot be undone.')){S={col:[],rem:[],rec:{}};save();view()}}
+function wipe(){if(confirm('Erase ALL data? This cannot be undone.')){S={col:[],rem:[],rec:{},abs:null};save();view()}}
 
-view();
+const CN={amount:'Amount',wharfage:'Wharfage',storage:'Storage',usage:'Usage',portDue:'Port Due',dockage:'Dockage',arrastre:'Arrastre',stevedorage:'Stevedorage',vat:'VAT',ewt:'EWT',others:'Excess/Others'};
+let absMsg='';
+function vAbs(){
+  const A=S.abs;
+  const up=`<div class="card"><b>PPA Daily Abstract of Collection (PDF)</b><p class="mut">Pick the PDF from the PPA system. It is read on this device only; nothing is uploaded.</p>
+    <input type="file" accept="application/pdf" onchange="importAbs(this)"><p class="mut" id="absMsg">${esc(absMsg)}</p></div>`;
+  if(!A)return up;
+  const c=A.check,m=A.meta;
+  const footOk=c.footing&&c.footing.every(f=>f.diff===0);
+  const I=(ok,t,body)=>`<div class="card chk"><span class="${ok?'ok':'bd'}">${ok?'✔':'✖'}</span><div><b>${t}</b><div class="mut">${body}</div></div></div>`;
+  const W=(t,body)=>`<div class="card chk"><span class="pos">⚠</span><div><b>${t}</b><div class="mut">${body}</div></div></div>`;
+  const list=a=>a.slice(0,8).map(x=>esc(typeof x==='object'?x.n+' '+x.payor+' ('+x.ref+')':x)).join('; ')+(a.length>8?` … +${a.length-8} more`:'');
+  const q=absQ.trim().toLowerCase();
+  const R=A.rows.filter(r=>!q||(r.payor+' '+r.ref+' '+r.vessel+' '+r.si).toLowerCase().includes(q));
+  const byV={};A.rows.forEach(r=>{const k=r.vessel||'(no vessel)';byV[k]=(byV[k]||0)+r.amount});
+  const V=Object.entries(byV).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  return up+`<div class="card"><b>${esc(m.port||'')} · ${esc(m.cashier||'')}</b><div class="mut">${esc(A.file)} · period ${esc((m.period||[]).join(' to '))} · ${A.rows.length} invoices · imported ${A.at.slice(0,10)}</div></div>
+   <div class="stats"><div class="card stat"><small>Total collected</small><b>${fmt(c.totals.amount)}</b></div><div class="card stat"><small>Wharfage</small><b>${fmt(c.totals.wharfage)}</b></div>
+   <div class="card stat"><small>Usage</small><b>${fmt(c.totals.usage)}</b></div><div class="card stat"><small>Storage</small><b>${fmt(c.totals.storage)}</b></div>
+   <div class="card stat"><small>VAT</small><b>${fmt(c.totals.vat)}</b></div><div class="card stat"><small>Excess/Others</small><b>${fmt(c.totals.others)}</b></div></div>
+   ${c.footing?I(footOk,'Footing: rows vs report totals',footOk?'Every column adds up exactly to the totals printed on the report.':`<table>${c.footing.filter(f=>f.diff!==0).map(f=>`<tr><td>${CN[f.col]}</td><td class="r">${fmt(f.computed)}</td><td class="r">${fmt(f.reported)}</td><td class="r bd">${fmt(f.diff)}</td></tr>`).join('')}</table>`)
+     :W('Footing','No report totals line was found in the PDF.')}
+   ${I(!c.si.gaps.length&&!c.si.dupSI.length&&!c.si.noSI,'Sales invoice sequence',`SI ${c.si.first} to ${c.si.last}: ${c.si.count} invoices. ${c.si.gaps.length?'Missing: '+c.si.gaps.map(g=>g[0]===g[1]?g[0]:g[0]+'–'+g[1]).join(', ')+'. ':'No gaps. '}${c.si.dupSI.length?'Duplicates: '+esc(c.si.dupSI.join(', '))+'. ':''}${c.si.noSI?c.si.noSI+' row(s) without an SI number.':''}`)}
+   ${I(!c.badRows.length,'Row arithmetic',c.badRows.length?`${c.badRows.length} row(s) where fees + VAT + others does not equal Amount: ${list(c.badRows)}`:'Every invoice: Amount = fees + VAT + Others.')}
+   ${c.vatInOthers.length?W('VAT shown inside Others',`${c.vatInOthers.length} invoice(s) have their whole amount in Excess/Others with VAT already included (refs OG17 / O271). Column totals still foot. ${list(c.vatInOthers)}`):''}
+   ${c.dupRef.length?W('Duplicate document numbers',esc(c.dupRef.join(', '))):I(true,'Document numbers','No duplicate CS/Invoice/OOP numbers.')}
+   ${c.flagged?W('Rows marked with *',`${c.flagged} row(s) have a * after the Others amount (rows ${A.rows.filter(r=>r.flag).map(r=>r.n).join(', ')}). The report does not say what it means; confirm before relying on them.`):''}
+   <div class="card"><b>Top vessels by amount</b><table>${V.map(([k,v])=>`<tr><td>${esc(k)}</td><td class="r">${fmt(v)}</td></tr>`).join('')}</table></div>
+   <div class="row"><input placeholder="Search payor, ref, vessel, SI…" value="${esc(absQ)}" oninput="absQ=this.value;absTbl()"><button class="btn sec" onclick="exportAbs()">Download CSV</button><button class="btn sec" onclick="clearAbs()">Remove</button></div>
+   <div class="card" style="overflow-x:auto" id="absTbl"></div>`;
+}
+function absTbl(){const A=S.abs;if(!A)return;const q=absQ.trim().toLowerCase();
+  const R=A.rows.filter(r=>!q||(r.payor+' '+r.ref+' '+r.vessel+' '+r.si).toLowerCase().includes(q));
+  $('#absTbl').innerHTML=`<table><tr><th>#</th><th>Payor</th><th>Ref / Vessel</th><th class="r">Amount</th><th class="r">VAT</th><th class="r">Others</th></tr>${R.slice(0,200).map(r=>`<tr><td>${r.n}</td><td>${esc(r.payor)}<br><small class="mut">${esc(r.si.replace('SI-',''))}</small></td><td>${esc(r.ref)}<br><small class="mut">${esc(r.vessel)}</small></td><td class="r">${fmt(r.amount)}</td><td class="r">${fmt(r.vat)}</td><td class="r">${fmt(r.others)}${r.flag?' *':''}</td></tr>`).join('')}</table>${R.length>200?`<p class="mut">Showing 200 of ${R.length}. Narrow the search.</p>`:R.length?'':'<p class="empty">No matches.</p>'}`}
+async function importAbs(inp){const f=inp.files[0];if(!f)return;
+  const say=t=>{absMsg=t;const e=$('#absMsg');if(e)e.textContent=t};say('Reading PDF…');
+  try{const pdfjs=await import('./vendor/pdf.min.mjs');pdfjs.GlobalWorkerOptions.workerSrc=new URL('./vendor/pdf.worker.min.mjs',location.href).href;
+    const {parsePpaPdf,checkAbstract}=await import('./ppa-parser.js');
+    const res=await parsePpaPdf(pdfjs,await f.arrayBuffer());
+    if(!res.rows.length)throw new Error('No invoice rows found. Is this a PPA Daily Abstract of Collection?');
+    S.abs={file:f.name,at:new Date().toISOString(),meta:res.meta,footer:res.footer,rows:res.rows,check:checkAbstract(res)};
+    save();absMsg='';view();absTbl()}
+  catch(e){say('Could not read this PDF: '+e.message)}}
+function exportAbs(){const A=S.abs;const cols=['n','payor','ref','vessel','si',...Object.keys(CN)];
+  const rows=[cols,...A.rows.map(r=>cols.map(c=>r[c]))];
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'}));a.download='abstract-'+today()+'.csv';a.click()}
+function clearAbs(){if(confirm('Remove the imported abstract?')){S.abs=null;save();view()}}
+
+view();if(tab==='abs')absTbl();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
 </body>
