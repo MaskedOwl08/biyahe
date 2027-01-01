@@ -335,7 +335,8 @@ function vCmp(){
       +(c.vat.length?`<br><b>VAT changed in transfer (${c.vat.length}):</b> ${esc(c.vat.slice(0,6).map(x=>x.si.slice(-5)+' Level 1 '+fmt(x.pdf)+' / CSV '+fmt(x.csv)).join('; '))}`:'')
       +(c.name.length?`<br><b>Payor changed (${c.name.length}):</b> ${esc(c.name.slice(0,4).map(x=>x.si.slice(-5)+' “'+x.pdf+'” / “'+x.csv+'”').join('; '))}`:'')
       +(bad?'<br><span class="mut">Level 1 is treated as correct; the manual report and the daily tables below use Level 1 amounts.</span>':''));
-    if(c.nameSpacing.length)h+=W('Payor spelling differs only by spaces',`${esc(L(c.nameSpacing,x=>x.si.slice(-5)+' Level 1 “'+x.pdf+'” / CSV “'+x.csv+'”'))}. Amounts agree.`);
+    /* names that differ only by spaces, dots or punctuation are ignored on purpose */
+    if(false&&c.nameSpacing.length)h+=W('Payor spelling differs only by spaces',`${esc(L(c.nameSpacing,x=>x.si.slice(-5)+' Level 1 “'+x.pdf+'” / CSV “'+x.csv+'”'))}. Amounts agree.`);
     const t=C.data.trailer;if(t)h+=I(Math.abs(t.total-C.data.total)<0.011&&t.lines===C.data.lines,'CSV control line',`File says ${fmt(t.total)} over ${t.lines} lines; the rows add up to ${fmt(C.data.total)} over ${C.data.lines} lines.${C.data.hdrMismatch.length?' '+C.data.hdrMismatch.length+' invoice(s) where the header amount differs from its lines.':''}`);
     if(ref&&ref.noDate)h+=W('Dates and cashiers missing',`${ref.noDate} Level 1 invoice(s) have no date or cashier because they are missing from the CSV. The PDF does not print them. The manual report's date and collector are used for those.`)}
   else if(C&&!A)h+=W('Level 1 (PDF) not loaded','Load the iPorts DACC PDF in the Abstract tab. It is the accurate source, so the checks below use the CSV only as a fallback.');

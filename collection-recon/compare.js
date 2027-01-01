@@ -1,7 +1,7 @@
 // Parsing + comparison for: DACC PDF rows (from ppa-parser), DACC CSV export, MPOS invoice spreadsheet.
 const r2=n=>Math.round(n*100)/100;
 const num=v=>{const n=parseFloat(String(v??'').replace(/[,₱\s]/g,''));return isNaN(n)?0:n};
-const normName=s=>String(s||'').toUpperCase().replace(/\s+/g,'');
+const normName=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');   // ignore spaces, dots, dashes and other punctuation
 export const userKey=u=>String(u||'').toLowerCase().replace(/\d+$/,'');
 
 export function parseCsvText(t){const out=[];let r=[],c='',q=false;
