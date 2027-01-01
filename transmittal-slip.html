@@ -278,7 +278,7 @@ button,input,textarea{font:inherit;color:inherit}
 </head>
 <body class="locked">
 <script src="auth.js"></script>
-<script>TMOAuth.session().then(function(s){if(s.profile&&["admin","staff","viewer"].indexOf(s.profile.role)>=0)document.body.classList.remove("locked");else location.replace("tmo-hub.html")}).catch(function(){location.replace("login.html?next=transmittal-slip.html")});</script>
+<script>TMOAuth.session().then(function(s){if(TMOAuth.canOpen(s.profile))document.body.classList.remove("locked");else location.replace("tmo-hub.html")}).catch(function(){location.replace("login.html?next=transmittal-slip.html")});</script>
 <a class="tmo-back" href="tmo-admin.html">← TMO Admin</a>
 <div class="app">
   <div class="top" id="topbar">

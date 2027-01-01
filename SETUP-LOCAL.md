@@ -43,3 +43,12 @@ py -3 server.py backup             back up right now
 - To change the port or backup folder, copy `config.example.json` to `config.json` and edit it, then restart.
 - Keep this on the office network only. Do not open the port to the internet.
 - The older Firebase version still exists in these files (it is used only if the pages are opened from a normal web host instead of this server).
+
+## Who can open which app
+
+Each account has an **Apps** setting (Users & Backup, Edit): *All apps* or *Only these*. Administrators always see everything.
+The server also refuses to hand saved data (PR, HR, Supply, Budget) to accounts without that app, even if someone calls it directly.
+
+To add a new app later: add one line to `APPS` in `auth.js` (key, name, page file). It then appears in the checkbox list automatically.
+People set to *All apps* get it at once; people set to *Only these* do not, until you tick it for them.
+If the app saves data on the server, also add its document to `DOC_MODULES` in `server.py`.

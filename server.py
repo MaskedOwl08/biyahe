@@ -72,6 +72,38 @@ def conn():
     return c
 
 
+# Apps a person can be given. NULL/missing list = all apps. Admins always have everything.
+# (the list of apps lives in auth.js APPS; the server only checks the key looks sane, so new apps need no server change)
+KEY_RE = re.compile(r'^[a-z0-9_]{1,24}$')
+MODULE_KEYS = ['pr', 'hr', 'sp', 'budget', 'mpos', 'receipt', 'recon', 'dts', 'supinv']
+# saved-data documents and the app(s) that may read / write them (anything not listed follows the role only)
+DOC_MODULES = {
+    'office/requests': (['pr'], ['pr']),
+    'office/hr': (['hr'], ['hr']),
+    'office/sp': (['sp'], ['sp']),
+    'office/budget': (['budget', 'pr'], ['budget']),
+}
+
+
+def mods_from_db(raw):
+    if raw in (None, '', '*'):
+        return None
+    try:
+        v = json.loads(raw)
+        return [k for k in v if isinstance(k, str) and KEY_RE.match(k)] if isinstance(v, list) else None
+    except Exception:
+        return None
+
+
+def clean_mods(v):
+    """Admin input -> JSON text to store (None = all apps)."""
+    if v in (None, '*', 'all'):
+        return None
+    if not isinstance(v, list):
+        raise ApiError(400, 'Choose the apps this person can use.')
+    return json.dumps(sorted({k for k in v if isinstance(k, str) and KEY_RE.match(k)}))
+
+
 def init_db():
     os.makedirs(DATA, exist_ok=True)
     c = conn()
@@ -83,6 +115,10 @@ def init_db():
     CREATE TABLE IF NOT EXISTS sessions(th TEXT PRIMARY KEY, username TEXT NOT NULL, expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, username TEXT, action TEXT, detail TEXT);
     ''')
+    try:
+        c.execute('ALTER TABLE users ADD COLUMN modules TEXT')
+    except sqlite3.OperationalError:
+        pass   # column already there
     c.commit()
     c.close()
 
@@ -220,6 +256,10 @@ DOC_RE = re.compile(r'^[a-z0-9_-]{1,40}$')
 
 
 def role_can(role, coll, ident, user, write):
+    need = DOC_MODULES.get(coll + '/' + ident)
+    if need and role != 'admin' and user.get('modules') is not None:
+        if not any(m in user['modules'] for m in need[1 if write else 0]):
+            return False
     if coll == 'users':
         return (not write) and (ident == user['username'] or role == 'admin')
     if coll in ('office', 'board'):
@@ -287,14 +327,14 @@ class H(SimpleHTTPRequestHandler):
         th = hashlib.sha256(ck[COOKIE].value.encode()).hexdigest()
         c = conn()
         try:
-            r = c.execute('SELECT s.expires, u.username, u.name, u.role FROM sessions s JOIN users u ON u.username=s.username WHERE s.th=?',
+            r = c.execute('SELECT s.expires, u.username, u.name, u.role, u.modules FROM sessions s JOIN users u ON u.username=s.username WHERE s.th=?',
                           (th,)).fetchone()
             if not r or r['expires'] < now() or r['role'] == 'disabled':
                 return None
             # sliding expiry
             c.execute('UPDATE sessions SET expires=? WHERE th=?', (now() + int(CFG['session_hours']) * 3600, th))
             c.commit()
-            return {'username': r['username'], 'name': r['name'], 'role': r['role'], 'th': th}
+            return {'username': r['username'], 'name': r['name'], 'role': r['role'], 'modules': mods_from_db(r['modules']), 'th': th}
         finally:
             c.close()
 
@@ -375,7 +415,7 @@ class H(SimpleHTTPRequestHandler):
             return self.reply({'ok': True}, headers={'Set-Cookie': '%s=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict' % COOKIE})
         if seg == ['me'] and method == 'GET':
             u = self.need()
-            return self.reply({'username': u['username'], 'name': u['name'], 'role': u['role']})
+            return self.reply({'username': u['username'], 'name': u['name'], 'role': u['role'], 'modules': u['modules']})
         if seg == ['me', 'password'] and method == 'POST':
             return self.change_own_password()
         if seg and seg[0] == 'doc' and len(seg) == 3:
@@ -464,8 +504,11 @@ class H(SimpleHTTPRequestHandler):
         try:
             if method in ('GET', 'HEAD'):
                 if coll == 'users':
-                    r = c.execute('SELECT username,name,role FROM users WHERE username=?', (ident,)).fetchone()
-                    return self.reply({'exists': bool(r), 'data': dict(r) if r else None, 'rev': 0})
+                    r = c.execute('SELECT username,name,role,modules FROM users WHERE username=?', (ident,)).fetchone()
+                    dd = dict(r) if r else None
+                    if dd:
+                        dd['modules'] = mods_from_db(dd['modules'])
+                    return self.reply({'exists': bool(r), 'data': dd, 'rev': 0})
                 r = c.execute('SELECT data,rev FROM docs WHERE path=?', (path,)).fetchone()
                 return self.reply({'exists': bool(r), 'data': json.loads(r['data']) if r else None, 'rev': r['rev'] if r else 0})
             if method == 'PUT':
@@ -497,8 +540,10 @@ class H(SimpleHTTPRequestHandler):
         c = conn()
         try:
             if len(seg) == 1 and method == 'GET':
-                rows = [dict(r) for r in c.execute('SELECT username,name,role,created,last_login FROM users ORDER BY username')]
-                return self.reply({'users': rows})
+                rows = [dict(r) for r in c.execute('SELECT username,name,role,modules,created,last_login FROM users ORDER BY username')]
+                for r in rows:
+                    r['modules'] = mods_from_db(r['modules'])
+                return self.reply({'users': rows, 'module_keys': MODULE_KEYS})
             if len(seg) == 1 and method == 'POST':
                 d = self.body()
                 name_ = norm_user(d.get('username'))
@@ -513,7 +558,7 @@ class H(SimpleHTTPRequestHandler):
                     raise ApiError(400, 'Password must be at least 8 characters.')
                 if c.execute('SELECT 1 FROM users WHERE username=?', (name_,)).fetchone():
                     raise ApiError(409, 'That username is already taken.')
-                c.execute('INSERT INTO users(username,name,role,pw,created) VALUES(?,?,?,?,?)', (name_, full, role, hash_pw(pw), now()))
+                c.execute('INSERT INTO users(username,name,role,pw,created,modules) VALUES(?,?,?,?,?,?)', (name_, full, role, hash_pw(pw), now(), clean_mods(d.get('modules'))))
                 audit(c, u['username'], 'user added', '%s (%s)' % (name_, role))
                 c.commit()
                 return self.reply({'ok': True})
@@ -547,10 +592,11 @@ class H(SimpleHTTPRequestHandler):
                         raise ApiError(400, 'Password must be at least 8 characters.')
                     pwhash = hash_pw(str(d['password']))
                     changed_pw = True
-                c.execute('UPDATE users SET name=?,role=?,pw=? WHERE username=?', (name_, role, pwhash, target))
+                mods = clean_mods(d['modules']) if 'modules' in d else r['modules']
+                c.execute('UPDATE users SET name=?,role=?,pw=?,modules=? WHERE username=?', (name_, role, pwhash, mods, target))
                 if changed_pw or role == 'disabled':
                     c.execute('DELETE FROM sessions WHERE username=?', (target,))
-                audit(c, u['username'], 'user edited', '%s role=%s%s' % (target, role, ' +password' if changed_pw else ''))
+                audit(c, u['username'], 'user edited', '%s role=%s apps=%s%s' % (target, role, mods or 'all', ' +password' if changed_pw else ''))
                 c.commit()
                 return self.reply({'ok': True})
         finally:

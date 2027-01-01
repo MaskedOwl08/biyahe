@@ -392,6 +392,11 @@ if (new URLSearchParams(location.search).has('demo')){
   document.querySelector('main').style.visibility='hidden';
   TMOAuth.session().then(({profile,db})=>{
     name=profile.name||'Administrator';document.getElementById('name').textContent=name;document.getElementById('who').textContent=name;document.getElementById('avatar').textContent=name.trim()[0].toUpperCase();
+    /* hide apps this account is not allowed to open */
+    document.querySelectorAll('#nav a[href],a.card[href]').forEach(x=>{const h=x.getAttribute('href');const restricted=profile.role!=='admin'&&Array.isArray(profile.modules);
+      const governed=h=>TMOAuth.APPS.some(a=>h.endsWith(a[2]))||/(finance|tmo-admin|tmo-hub)\.html$/.test(h);
+      if(h==='#'||!h){if(restricted)x.style.display='none';return}
+      if(!/^users\.html/.test(h)&&(!TMOAuth.canOpen(profile,h)||(restricted&&!governed(h))))x.style.display='none'});
     if(!['admin','staff','viewer'].includes(profile.role)){document.querySelector('main').innerHTML='<section class="welcome"><h1>Waiting for access</h1><p>Your account has no role yet. Please ask your TMO administrator to approve it.</p></section>';document.querySelector('main').style.visibility='visible';return}
     document.querySelector('main').style.visibility='visible';
     let board={trips:[]}, reqList=[];const go=()=>render({...board,requests:reqList});

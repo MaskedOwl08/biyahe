@@ -28,5 +28,16 @@ function session(){return sessP||(sessP=(async()=>{
   const {auth,db}=await init();const u=await firstUser(auth);
   if(!u){const here=location.href.slice(HERE.length).split(/[?#]/)[0];location.replace(HERE+'login.html'+(here&&here!=='login.html'?'?next='+encodeURIComponent(here):''));return new Promise(()=>{})}
   return {user:u,profile:await profile(db,u),db,auth}})())}
-return {init,login,logout,session,emailOf,get mode(){return MODE}};
+/* ---- MASTER LIST OF APPS. To add a new app: add one line here (key, name, page), plus its cards/menu entries.
+   The "apps this person can use" checkboxes, the menu, the hub and the page checks all read this list. ---- */
+const APPS=[['pr','Purchase Requests','pr.html'],['hr','HR Files','hr.html'],['sp','Supply & Property','sp.html'],
+ ['budget','Budget Monitoring','budget.html'],['mpos','Daily Abstract of Collection (MPOS)','mpos-labels.html'],
+ ['receipt','Receipt Labels','dac-labels.html'],['recon','Collection Reconciliation','collection-recon/index.html'],
+ ['dts','Document Transmittal Slip','transmittal-slip.html'],['supinv','Supply Inventory','supply-inventory.html']];
+const GROUPS={'finance.html':['mpos','receipt','recon','budget'],'tmo-admin.html':['dts','supinv']};   // landing pages: open if any app inside is allowed
+const has=(p,k)=>!!p&&(p.role==='admin'||!Array.isArray(p.modules)||p.modules.indexOf(k)>=0);
+function canOpen(p,path){if(!p||['admin','staff','viewer'].indexOf(p.role)<0)return false;path=String(path||location.pathname).split(/[?#]/)[0];
+  const a=APPS.find(x=>path.endsWith(x[2]));if(a)return has(p,a[0]);
+  const g=Object.keys(GROUPS).find(f=>path.endsWith(f));if(g)return GROUPS[g].some(k=>has(p,k));return true}
+return {init,login,logout,session,emailOf,APPS,has,canOpen,get mode(){return MODE}};
 })();

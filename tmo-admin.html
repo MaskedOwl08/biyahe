@@ -19,7 +19,7 @@ const TOOLS=[
  {t:'Memos & Certificates',d:'Office orders, letters and certificates.',i:'📁',href:null}];
 function overview(el){
   el.innerHTML=`<h2>TMO Admin</h2><div class="sub">Administrative tools of the Terminal Management Office – Cuyo.</div>
-   <div class="tools">${TOOLS.map(x=>x.href?`<a class="tool" href="${x.href}"><div class="ic">${x.i}</div><h3>${esc(x.t)}</h3><p>${esc(x.d)}</p></a>`
+   <div class="tools">${TOOLS.filter(x=>!x.href||TMOAuth.canOpen(TMO.user,x.href)).map(x=>x.href?`<a class="tool" href="${x.href}"><div class="ic">${x.i}</div><h3>${esc(x.t)}</h3><p>${esc(x.d)}</p></a>`
     :`<div class="tool off"><span class="bd">SOON</span><div class="ic">${x.i}</div><h3>${esc(x.t)}</h3><p>${esc(x.d)}</p></div>`).join('')}</div>`;
 }
 TMO.page({mod:'adm',title:'TMO Admin',tabs:[{id:'tools',label:'Admin Tools',render:overview}]});

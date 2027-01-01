@@ -22,7 +22,7 @@ const TOOLS=[
  {t:'Collection Reports',d:'Monthly and yearly collection summaries.',i:'📊',href:null}];
 function overview(el){
   el.innerHTML=`<h2>TMO Finance</h2><div class="sub">Collections, budget and finance tools of the Terminal Management Office – Cuyo.</div>
-   <div class="tools">${TOOLS.map(x=>x.href?`<a class="tool" href="${x.href}"><div class="ic">${x.i}</div><h3>${esc(x.t)}</h3><p>${esc(x.d)}</p></a>`
+   <div class="tools">${TOOLS.filter(x=>!x.href||TMOAuth.canOpen(TMO.user,x.href)).map(x=>x.href?`<a class="tool" href="${x.href}"><div class="ic">${x.i}</div><h3>${esc(x.t)}</h3><p>${esc(x.d)}</p></a>`
     :`<div class="tool off"><span class="bd">SOON</span><div class="ic">${x.i}</div><h3>${esc(x.t)}</h3><p>${esc(x.d)}</p></div>`).join('')}</div>`;
 }
 TMO.page({mod:'fin',title:'TMO Finance',tabs:[{id:'tools',label:'Finance Tools',render:overview}]});

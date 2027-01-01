@@ -68,7 +68,9 @@ function page(c){
   try{if(localStorage.getItem('tmo_menu')==='1'&&innerWidth>860)document.body.classList.add('menu-open')}catch(e){}
   TMOAuth.session().then(({profile})=>{
     USER=profile;if(profile.role!=='admin'&&c.mod!=='users'){const a=document.querySelector('.rail a[href="users.html"]');if(a)a.style.display='none';document.querySelectorAll('.menu a[href="users.html"]').forEach(x=>x.style.display='none')}$('av').textContent=(profile.name||'A')[0].toUpperCase();$('av').title=profile.name+' · '+profile.role;
-    if(['admin','staff','viewer'].includes(profile.role)){$('gate').classList.remove('show');if(cur)refresh()}
+    document.querySelectorAll('.rail a.i[href$=".html"],.menu a.mi').forEach(a=>{if(!TMOAuth.canOpen(profile,a.getAttribute('href')))a.style.display='none'});
+    if(['admin','staff','viewer'].includes(profile.role)&&!TMOAuth.canOpen(profile,location.pathname)){$('gateMsg').textContent='Your account does not have access to this app. Ask your TMO administrator if you need it.';$('gateAct').innerHTML='<a class="btn s" href="tmo-hub.html">Back to the hub</a>'}
+    else if(['admin','staff','viewer'].includes(profile.role)){$('gate').classList.remove('show');if(cur)refresh()}
     else{$('gateMsg').textContent='Your account is waiting for an administrator to assign a role. Please contact your TMO administrator.';$('gateAct').innerHTML='<a class="btn s" href="#" onclick="TMOAuth.logout();return false">Log out</a>'}
   }).catch(e=>{$('gateMsg').textContent=e.message||'Could not verify your sign-in.';$('gateAct').innerHTML='<button class="btn" onclick="location.reload()">Retry</button> <a class="btn s" href="login.html">Sign-in page</a>'});
   $('mbg').addEventListener('mousedown',e=>{if(e.target.id==='mbg')closeModal()});
