@@ -77,7 +77,7 @@
   <label>Month/Year <input type="text" id="my" value="DECEMBER" size="12"> <input type="number" id="yr" value="2026" style="width:70px"></label>
   <button onclick="applyDates()">Update periods</button>
   <button onclick="window.print()">Print</button>
-  <div class="hint">Click any text on a label to edit it. Change size above if your sheet/label is different (set the printer paper size to match). Period dates: edit them on each label or use "Update periods".</div>
+  <div class="hint">One label to start. Pick its period (1&ndash;10, 11&ndash;20, 21&ndash;end, or whole month) in the blue box on the label, or press Duplicate label for another period. Click any text on a label to edit it. Change size above if your sheet/label is different (set the printer paper size to match). Period dates: edit them on each label or use "Update periods".</div>
 </div>
 
 <div id="orig">
@@ -90,46 +90,6 @@
     </div>
     <div class="title" contenteditable="true">DAILY ABSTRACT OF COLLECTION<br>BY CASHIER</div>
     <div class="period" contenteditable="true" data-period="1">DECEMBER 1 &ndash; 10, 2026</div>
-    <table>
-      <tr><td class="k">Collection Type</td><td class="v" contenteditable="true">Collection</td></tr>
-      <tr><td class="k">SI Series</td><td class="v" contenteditable="true" data-ph="SI-TP37-0000000_____ to SI-TP37-0000000_____"></td></tr>
-      <tr><td class="k">Padded SI Series<br><span style="font-weight:400;font-size:.8em">(for Offline Transactions)</span></td><td class="v padv" contenteditable="true" data-ph="____________ to ____________"></td></tr>
-      <tr><td class="k">No. of Invoices</td><td class="v" contenteditable="true" data-ph="____"></td></tr>
-      <tr><td class="k">Total Collection</td><td class="v big" contenteditable="true" data-ph="&#8369; ____________"></td></tr>
-    </table>
-    <div class="foot" contenteditable="true">Report generated 12/31/2026 &mdash; iPorts</div>
-  </div>
-</div>
-
-<!-- Label 2 -->
-<div class="label">
-  <div class="frame">
-    <div class="org">
-      <div class="l1">PHILIPPINE PORTS AUTHORITY</div>
-      <div class="l2" contenteditable="true">PMO Palawan &nbsp;|&nbsp; Port of Cuyo &nbsp;|&nbsp; TMO - Cuyo</div>
-    </div>
-    <div class="title" contenteditable="true">DAILY ABSTRACT OF COLLECTION<br>BY CASHIER</div>
-    <div class="period" contenteditable="true" data-period="2">DECEMBER 11 &ndash; 20, 2026</div>
-    <table>
-      <tr><td class="k">Collection Type</td><td class="v" contenteditable="true">Collection</td></tr>
-      <tr><td class="k">SI Series</td><td class="v" contenteditable="true" data-ph="SI-TP37-0000000_____ to SI-TP37-0000000_____"></td></tr>
-      <tr><td class="k">Padded SI Series<br><span style="font-weight:400;font-size:.8em">(for Offline Transactions)</span></td><td class="v padv" contenteditable="true" data-ph="____________ to ____________"></td></tr>
-      <tr><td class="k">No. of Invoices</td><td class="v" contenteditable="true" data-ph="____"></td></tr>
-      <tr><td class="k">Total Collection</td><td class="v big" contenteditable="true" data-ph="&#8369; ____________"></td></tr>
-    </table>
-    <div class="foot" contenteditable="true">Report generated 12/31/2026 &mdash; iPorts</div>
-  </div>
-</div>
-
-<!-- Label 3 -->
-<div class="label">
-  <div class="frame">
-    <div class="org">
-      <div class="l1">PHILIPPINE PORTS AUTHORITY</div>
-      <div class="l2" contenteditable="true">PMO Palawan &nbsp;|&nbsp; Port of Cuyo &nbsp;|&nbsp; TMO - Cuyo</div>
-    </div>
-    <div class="title" contenteditable="true">DAILY ABSTRACT OF COLLECTION<br>BY CASHIER</div>
-    <div class="period" contenteditable="true" data-period="3">DECEMBER 21 &ndash; 31, 2026</div>
     <table>
       <tr><td class="k">Collection Type</td><td class="v" contenteditable="true">Collection</td></tr>
       <tr><td class="k">SI Series</td><td class="v" contenteditable="true" data-ph="SI-TP37-0000000_____ to SI-TP37-0000000_____"></td></tr>
@@ -231,13 +191,20 @@
   window.addEventListener('beforeprint',buildPrint);
   window.addEventListener('afterprint',()=>{$('printArea').innerHTML='';});
   $('fs').oninput = () => root.setProperty('--fs', $('fs').value);
-  function applyDates() {
-    const m = $('my').value.toUpperCase(), y = $('yr').value;
-    const ranges = {1: '1 &ndash; 10', 2: '11 &ndash; 20', 3: '21 &ndash; 31'};
-    document.querySelectorAll('[data-period]').forEach(el => {
-      el.innerHTML = m + ' ' + ranges[el.dataset.period] + ', ' + y;
-    });
+  const MN=['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'];
+  const PERIODS=[['1','1 - 10'],['2','11 - 20'],['3','21 - end of month'],['all','Whole month'],['custom','Custom (from PDF / typed)']];
+  function periodOf(key){
+    const m=$('my').value.trim().toUpperCase(), y=+$('yr').value, mi=MN.indexOf(m);
+    const last = mi>=0 && y ? new Date(y,mi+1,0).getDate() : 31;
+    const r={1:'1 \u2013 10',2:'11 \u2013 20',3:'21 \u2013 '+last,all:'1 \u2013 '+last};
+    return m+' '+r[key]+', '+y;
   }
+  function setPeriod(label,key){ if(key==='custom'){label.querySelector('.period').dataset.period='custom';return} const p=label.querySelector('.period'); p.dataset.period=key; p.textContent=periodOf(key); const sel=label.querySelector('.pk'); if(sel) sel.value=key; }
+  function applyDates() {   // "Update periods": re-apply month/year to every label, keeping each label's chosen period
+    document.querySelectorAll('#orig .label').forEach(l=>{ const p=l.querySelector('.period'); if(p.dataset.period!=='custom') setPeriod(l,p.dataset.period||'1'); });
+  }
+  (function(){ const d=new Date(); $('my').value=MN[d.getMonth()]; $('yr').value=d.getFullYear();
+    document.querySelectorAll('.foot').forEach(f=>{f.innerHTML='Report generated '+(d.getMonth()+1)+'/'+d.getDate()+'/'+d.getFullYear()+' &mdash; iPorts'}); applyDates(); })();
   size();
 
   // ---- PDF upload: fills SI series, count, total, and period from the iPorts PDF ----
@@ -296,9 +263,11 @@ function summarize(items) {
   }
   function initLabel(label){
     const up=document.createElement('div'); up.className='up';
-    up.innerHTML='PDF: <input type="file" accept="application/pdf"> <button type="button" class="dup">Duplicate label</button> <button type="button" class="del">Remove label</button><span class="msg"></span>';
+    up.innerHTML='PDF: <input type="file" accept="application/pdf"> <button type="button" class="dup">Duplicate label</button> <button type="button" class="del">Remove label</button> &nbsp; Period: <select class="pk">'+PERIODS.map(p=>'<option value="'+p[0]+'">'+p[1]+'</option>').join('')+'</select> <span class="msg"></span>';
     label.insertBefore(up,label.firstChild);
     const msg=up.querySelector('.msg');
+    up.querySelector('.pk').value=label.querySelector('.period').dataset.period||'1';
+    up.querySelector('.pk').onchange=e=>setPeriod(label,e.target.value);
     // ---- manual encoding ----
     const man=document.createElement('div'); man.className='man';
     man.innerHTML='<b>Manual:</b> SI <input class="pre" value="SI-TP37-" title="Prefix"> from <input class="num f" placeholder="13354" inputmode="numeric"> to <input class="num t" placeholder="14064" inputmode="numeric"> Invoices <input class="cnt c" placeholder="auto" inputmode="numeric"> Total \u20B1 <input class="tot m" placeholder="0.00" inputmode="decimal"> Period <input class="per d" placeholder="DECEMBER 1 \u2013 10, 2026"> <br>Padded SI (offline): <input class="pre pp" value="SI-TP37-" title="Prefix"> from <input class="num pf" inputmode="numeric"> to <input class="num pt" inputmode="numeric"> <button type="button">Apply</button>';
@@ -325,7 +294,7 @@ function summarize(items) {
       const m=q('.m').replace(/,/g,'');
       if(m){ const n=Number(m); if(isNaN(n)){msg.className='msg err';msg.textContent='Total is not a number';return;}
         cells[3].textContent='\u20B1 '+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
-      if(q('.d')) label.querySelector('.period').textContent=q('.d').toUpperCase();
+      if(q('.d')){ const pe=label.querySelector('.period'); pe.textContent=q('.d').toUpperCase(); pe.dataset.period='custom'; const pk=label.querySelector('.pk'); if(pk) pk.value='custom'; }
       msg.className='msg'; msg.textContent='Applied';
     };
     up.querySelector('input[type=file]').onchange=async e=>{
@@ -338,7 +307,7 @@ function summarize(items) {
         cells[1].textContent=r.first+' to '+r.last;
         cells[2].textContent=r.count;
         cells[3].textContent='\u20B1 '+r.total;
-        if(r.range) label.querySelector('.period').textContent=periodText(r.range[0],r.range[1]);
+        if(r.range){ const pe=label.querySelector('.period'); pe.textContent=periodText(r.range[0],r.range[1]); pe.dataset.period='custom'; const pk=label.querySelector('.pk'); if(pk) pk.value='custom'; }
         msg.textContent='Done: '+r.count+' invoices, \u20B1'+r.total;
       }catch(err){msg.className='msg err'; msg.textContent=err.message;}
     };
