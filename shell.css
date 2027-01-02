@@ -4,7 +4,7 @@
 body{font-family:-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--tx);height:100vh;display:flex;overflow:hidden;
  background:radial-gradient(1200px 700px at 80% -10%,#0D1666,transparent 60%),var(--bg)}
 a{color:inherit;text-decoration:none}button{font-family:inherit;cursor:pointer}
-.rail{width:76px;flex:0 0 76px;background:rgba(4,8,36,.9);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:8px}
+.rail{width:76px;flex:0 0 76px;background:rgba(4,8,36,.78);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:8px}
 .rail .lg{width:50px;height:50px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:#fff;margin-bottom:10px;box-shadow:0 0 0 2px rgba(255,255,255,.25)}.rail .lg img{width:88%;height:88%;object-fit:contain}
 .rail a.i{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font-size:22px}
 .rail a.i{color:#c9d2ff}.rail a.i.on{color:#fff}.rail a.i svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -19,7 +19,7 @@ body.menu-open .menu{display:block}
 @media print{.menu,.rail{display:none!important}}
 .rail .sp{flex:1}.rail .av{width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#FFB454,#F0568F);display:grid;place-items:center;font-weight:800;color:#1b1030}
 .main{flex:1;min-width:0;display:flex;flex-direction:column;padding:12px 14px 12px 0}
-.shell{flex:1;min-height:0;background:rgba(8,13,52,.7);border:1px solid var(--line);border-radius:22px;display:flex;flex-direction:column;overflow:hidden}
+.shell{flex:1;min-height:0;background:rgba(8,13,52,.42);backdrop-filter:blur(3px);border:1px solid var(--line);border-radius:22px;display:flex;flex-direction:column;overflow:hidden}
 .hd{display:flex;align-items:center;gap:14px;padding:14px 24px;border-bottom:1px solid var(--line)}
 .hd h1{font-size:19px;flex:1}.hd .sync{font-size:12px;color:var(--mu)}
 .tabs{display:flex;gap:6px;padding:12px 24px;border-bottom:1px solid var(--line);flex-wrap:wrap}
