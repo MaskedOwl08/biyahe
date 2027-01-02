@@ -192,7 +192,7 @@
     if(!call){cbox.classList.remove('on');cbox.classList.remove('ring');clearInterval(ringT);return}
     cbox.classList.add('on');cbox.classList.toggle('ring',call.state==='ringing'||call.state==='calling');
     const n=call.name,a=av(n,call.peer,false);
-    const st={calling:'Calling…',ringing:'Incoming voice call',live:'<span id="cTm">'+mmss(call.secs||0)+'</span> · connected',connecting:'Connecting…'}[call.state]||'';
+    const st={calling:'Calling…',ringing:'Incoming voice call',live:'<span id="cTm">'+mmss(call.secs||0)+'</span> · connected<br><span id="cDg" style="font-size:11.5px;opacity:.85">checking sound…</span>',connecting:'Connecting…'}[call.state]||'';
     let btns='';
     if(call.state==='ringing')btns=`<button class="ok" id="kOk" title="Answer">${PH}</button><button class="no" id="kNo" title="Decline">${PH}</button>`;
     else if(call.state==='live')btns=`<button class="mt${call.muted?' on':''}" id="kMt" title="Mute">${MIC}</button><button class="no" id="kNo" title="Hang up">${PH}</button>`;
@@ -207,9 +207,21 @@
     const pc=new RTCPeerConnection({iceServers:[]});
     pc.ontrack=e=>{audio.srcObject=e.streams[0];audio.play().catch(()=>{})};
     pc.onconnectionstatechange=()=>{if(!call)return;const s=pc.connectionState;
-      if(s==='connected'&&call.state!=='live'){call.state='live';call.secs=0;call.t0=Date.now();clearInterval(call.tm);call.tm=setInterval(()=>{call.secs=Math.round((Date.now()-call.t0)/1000);const e=document.getElementById('cTm');if(e)e.textContent=mmss(call.secs)},1000);ui()}
+      if(s==='connected'&&call.state!=='live'){call.state='live';call.secs=0;call.t0=Date.now();clearInterval(call.tm);call.tm=setInterval(()=>{call.secs=Math.round((Date.now()-call.t0)/1000);const e=document.getElementById('cTm');if(e)e.textContent=mmss(call.secs);diag()},1000);ui()}
       else if(s==='failed'||s==='closed'||(s==='disconnected'&&call.state==='live'))setTimeout(()=>{if(call&&pc===call.pc&&['failed','closed','disconnected'].includes(pc.connectionState))endCall('lost')},2500)};
     return pc}
+  const bar=v=>{const n=Math.min(5,Math.round(Math.sqrt(v||0)*9));return '▮'.repeat(n)+'▯'.repeat(5-n)};
+  async function diag(){
+    const c=call,el=document.getElementById('cDg');if(!c||!c.pc||!el)return;
+    try{const st=await c.pc.getStats();let mine=0,theirs=0,bytes=0,pairs='';st.forEach(r=>{
+        if(r.type==='media-source'&&r.kind==='audio')mine=r.audioLevel||0;
+        if(r.type==='inbound-rtp'&&(r.kind==='audio'||r.mediaType==='audio')){theirs=r.audioLevel||0;bytes=r.bytesReceived||0}
+        if(r.type==='candidate-pair'&&r.state==='succeeded'&&r.nominated)pairs=r.currentRoundTripTime!=null?Math.round(r.currentRoundTripTime*1000)+' ms':''});
+      c.peak=Math.max(c.peak||0,mine);c.tpeak=Math.max(c.tpeak||0,theirs);
+      let w='';if(c.secs>=5&&!c.peak)w=' ⚠ your microphone is silent';else if(c.secs>=5&&!bytes)w=' ⚠ no sound is arriving';else if(c.secs>=5&&bytes&&!c.tpeak)w=' ⚠ they seem silent';if(audio.paused&&audio.srcObject)w=' ⚠ click anywhere on the page to turn the sound on';
+      el.innerHTML='You '+bar(mine)+' · Them '+bar(theirs)+w}catch(e){}
+    if(audio.paused&&audio.srcObject)audio.play().catch(()=>{});
+  }
   async function mic(){try{return await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(e){alert('The microphone is not available. Please allow the microphone for this site and try again.');return null}}
   async function startCall(peer,name,roomId){
     if(call){alert('You are already in a call.');return}
