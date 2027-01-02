@@ -91,13 +91,15 @@ html[data-theme=light] .sync{color:#3a4a70}`;
 
   /* ================= SEASONS (just for fun): Normal / Summer / Rainy / Christmas. Saved in localStorage "tmo_season". ================= */
   let se='none';try{se=localStorage.getItem('tmo_season')||'none'}catch(e){}
-  const SEASONS=[['none','Normal','M4 12h16'],['summer','Summer (dry season)',''],['rain','Rainy season (habagat)',''],['xmas','Christmas (Paskuhan)','']];
+  const SEASONS=[['none','Normal','M4 12h16'],['summer','Summer (dry season)',''],['rain','Rainy season (habagat)',''],['xmas','Christmas (Paskuhan)',''],['snow','Snow (just for fun)','']];
   const scss=`#seaFx{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
 #seaFx .sun{position:absolute;right:-8vmax;top:-10vmax;width:46vmax;height:46vmax;border-radius:50%;background:radial-gradient(circle,rgba(255,244,190,.95) 0,rgba(255,220,120,.5) 22%,rgba(255,190,80,.16) 45%,transparent 68%);animation:seaSun 7s ease-in-out infinite alternate}
 #seaFx .rays{position:absolute;right:-22vmax;top:-26vmax;width:70vmax;height:70vmax;background:repeating-conic-gradient(from 0deg,rgba(255,240,170,.16) 0 6deg,transparent 6deg 18deg);border-radius:50%;animation:seaRays 90s linear infinite;-webkit-mask:radial-gradient(circle,#000 0,transparent 62%);mask:radial-gradient(circle,#000 0,transparent 62%)}
 #seaFx .warm{position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,196,90,.16),rgba(255,160,60,.05))}
 #seaFx .dim{position:absolute;inset:0;background:rgba(40,56,84,.42)}
 #seaFx .rd{position:absolute;top:-12vh;width:1.5px;height:9vh;background:linear-gradient(180deg,rgba(210,230,255,0),rgba(210,230,255,.7));animation:seaRain .75s linear infinite}
+#seaFx .sf{position:absolute;top:-4vh;border-radius:50%;background:#fff;box-shadow:0 0 6px 1px rgba(255,255,255,.75);animation:seaSnow linear infinite}
+#seaFx .chill{position:absolute;inset:0;background:linear-gradient(180deg,rgba(190,215,255,.16),rgba(230,240,255,.2))}
 #seaFx .fl{position:absolute;inset:0;background:#dfe9ff;opacity:0;animation:seaFlash 11s linear infinite}
 #seaFx .xl{position:absolute;left:0;right:0;top:0;height:40px;background:none}
 #seaFx .wire{position:absolute;left:-2%;right:-2%;top:-14px;height:34px;border-bottom:2px solid rgba(20,20,20,.55);border-radius:0 0 50% 50%/0 0 100% 100%}
@@ -109,6 +111,7 @@ html[data-theme=light] .sync{color:#3a4a70}`;
 #seaFx.front{z-index:55}
 @keyframes seaSun{from{transform:scale(.95);opacity:.85}to{transform:scale(1.08);opacity:1}}
 @keyframes seaRays{to{transform:rotate(360deg)}}
+@keyframes seaSnow{0%{transform:translate(0,0);opacity:0}8%{opacity:.95}50%{transform:translate(28px,55vh)}100%{transform:translate(-12px,106vh);opacity:.9}}
 @keyframes seaRain{to{transform:translate(-3vh,118vh)}}
 @keyframes seaFlash{0%,92%,100%{opacity:0}93%{opacity:.6}94%{opacity:.05}95%{opacity:.5}97%{opacity:0}}
 @keyframes seaBulb{0%,100%{opacity:1}50%{opacity:.35}}
@@ -131,6 +134,7 @@ html[data-theme=light] .sync{color:#3a4a70}`;
     fx.className='';fx.innerHTML='';
     if(se==='summer')fx.innerHTML='<div class="warm"></div><div class="rays"></div><div class="sun"></div>';
     else if(se==='rain'){let h='<div class="dim"></div><div class="fl"></div>';for(let i=0;i<70;i++)h+=`<i class="rd" style="left:${(r2()*108).toFixed(1)}%;animation-delay:${(-r2()*1.2).toFixed(2)}s;animation-duration:${(.55+r2()*.5).toFixed(2)}s;opacity:${(.35+r2()*.5).toFixed(2)}"></i>`;fx.innerHTML=h}
+    else if(se==='snow'){let h='<div class="chill"></div>';for(let i=0;i<90;i++){const z=2+r2()*5;h+=`<i class="sf" style="left:${(r2()*100).toFixed(1)}%;width:${z.toFixed(1)}px;height:${z.toFixed(1)}px;opacity:${(.5+r2()*.5).toFixed(2)};animation-duration:${(7+r2()*9).toFixed(1)}s;animation-delay:${(-r2()*14).toFixed(1)}s"></i>`}fx.innerHTML=h}
     else if(se==='xmas'){
       fx.className='front';const C=['#ff3b3b','#ffd23b','#3dd96b','#3b9bff','#ff7ad9'];let h='<div class="wire"></div>';
       for(let i=0;i<34;i++){const x=i*3.1+1,y=Math.sin(i/33*Math.PI)*26-8;h+=`<i class="bulb" style="--c:${C[i%5]};left:${x}%;top:${y+14}px;animation-delay:${(i%5)*.3}s"></i>`}
@@ -145,7 +149,7 @@ html[data-theme=light] .sync{color:#3a4a70}`;
   const sb=document.createElement('button');sb.id='tmoSeason';sb.type='button';sb.title='Change the season';
   sb.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>';
   const sm=document.createElement('div');sm.id='tmoSeasonMenu';
-  const ICO={none:'🌤️',summer:'☀️',rain:'🌧️',xmas:'🎄'};
+  const ICO={none:'🌤️',summer:'☀️',rain:'🌧️',xmas:'🎄',snow:'☃️'};
   sm.innerHTML=SEASONS.map(x=>`<button type="button" data-k="${x[0]}"><span>${ICO[x[0]]}</span>${x[1]}</button>`).join('');
   sm.onclick=e=>{const b=e.target.closest('button');if(!b)return;se=b.dataset.k;try{localStorage.setItem('tmo_season',se)}catch(x){}build();sm.classList.remove('on')};
   sb.onclick=e=>{e.stopPropagation();sm.classList.toggle('on')};
