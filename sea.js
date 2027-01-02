@@ -67,7 +67,16 @@ html[data-theme=light] aside,html[data-theme=light] .rail,html[data-theme=light]
 html[data-theme=light] .k,html[data-theme=light] .card{background:rgba(255,255,255,.86)}
 html[data-theme=light] .k small{color:#2c3c66}
 html[data-theme=light] aside,html[data-theme=light] .rail,html[data-theme=light] .menu{color:#F1F5FF}
-html[data-theme=light] .k .ic{background:rgba(16,40,80,.07)}`;
+html[data-theme=light] .k .ic{background:rgba(16,40,80,.07)}
+html[data-theme=light]{--card:rgba(255,255,255,.88);--bd:rgba(16,40,80,.15)}
+html[data-theme=light] .tool .bd{background:rgba(16,40,80,.1)}
+html[data-theme=light] .tool.off{opacity:.7}
+html[data-theme=light] input,html[data-theme=light] select,html[data-theme=light] textarea{background:#fff;color:#10203c;border-color:rgba(16,40,80,.28)}
+html[data-theme=light] input::placeholder,html[data-theme=light] textarea::placeholder{color:#7b88a6}
+html[data-theme=light] .btn.s{color:#10203c;border-color:rgba(16,40,80,.22)}
+html[data-theme=light] .modal{background:#fff;color:#10203c}
+html[data-theme=light] th{color:#3a4a70}
+html[data-theme=light] .sync{color:#3a4a70}`;
   const st=document.createElement('style');st.id='seaCss';st.textContent=css;document.head.appendChild(st);
 
   const d=document.createElement('div');d.id='sea';
