@@ -64,6 +64,10 @@ CFG = load_cfg()
 
 
 # ---------------------------------------------------------------- database
+PRESENCE = {}   # username -> last time the chat asked (for the green 'active' dot)
+TYPING = {}     # (room, username) -> last time they typed
+
+
 def q_first(path, key):
     from urllib.parse import urlparse, parse_qs
     v = parse_qs(urlparse(path).query).get(key)
@@ -124,6 +128,10 @@ def init_db():
     CREATE INDEX IF NOT EXISTS chat_room ON chat(room, id);
     CREATE TABLE IF NOT EXISTS chat_read(username TEXT NOT NULL, room TEXT NOT NULL, last_id INTEGER NOT NULL, PRIMARY KEY(username, room));
     ''')
+    try:
+        c.execute('ALTER TABLE chat ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0')
+    except sqlite3.OperationalError:
+        pass
     try:
         c.execute('ALTER TABLE users ADD COLUMN modules TEXT')
     except sqlite3.OperationalError:
@@ -550,6 +558,7 @@ class H(SimpleHTTPRequestHandler):
     def chat(self, method, seg):
         u = self.need()
         me = u['username']
+        PRESENCE[me] = time.time()
         c = conn()
         try:
             def ok_room(room):
@@ -562,35 +571,64 @@ class H(SimpleHTTPRequestHandler):
                         r = c.execute("SELECT 1 FROM users WHERE username=? AND role!='disabled'", (other,)).fetchone()
                         return bool(r) and other != me
                 return False
+
+            def mark(room, last_id):
+                c.execute('INSERT INTO chat_read(username,room,last_id) VALUES(?,?,?) ON CONFLICT(username,room) DO UPDATE SET last_id=MAX(last_id,excluded.last_id)',
+                          (me, room, last_id))
+                c.commit()
             if seg == ['chat', 'rooms'] and method == 'GET':
+                tnow = time.time()
                 people = [dict(r) for r in c.execute("SELECT username,name FROM users WHERE role!='disabled' AND username!=? ORDER BY name", (me,))]
                 unread = {}
-                for r in c.execute('''SELECT m.room, COUNT(*) n FROM chat m LEFT JOIN chat_read r ON r.username=? AND r.room=m.room
-                        WHERE m.sender!=? AND m.id>COALESCE(r.last_id,0) AND (m.room='all' OR m.room LIKE ?) GROUP BY m.room''',
-                        (me, me, 'dm:%')):
+                for r in c.execute("""SELECT m.room, COUNT(*) n FROM chat m LEFT JOIN chat_read r ON r.username=? AND r.room=m.room
+                        WHERE m.sender!=? AND m.deleted=0 AND m.id>COALESCE(r.last_id,0) GROUP BY m.room""", (me, me)):
                     room = r['room']
                     if room == 'all' or (room.startswith('dm:') and me in room[3:].split('|')):
                         unread[room] = r['n']
                 last = {}
+                for r in c.execute('SELECT m.room,m.ts,m.sender,m.body,m.deleted FROM chat m WHERE m.id IN (SELECT MAX(id) FROM chat GROUP BY room)'):
+                    if r['room'] == 'all' or (r['room'].startswith('dm:') and me in r['room'][3:].split('|')):
+                        last[r['room']] = {'ts': r['ts'], 'mine': r['sender'] == me, 'sender': r['sender'],
+                                           'body': 'Message unsent' if r['deleted'] else r['body'][:80]}
                 for p in people:
                     a, b = sorted([me, p['username']])
-                    x = c.execute('SELECT MAX(ts) t FROM chat WHERE room=?', ('dm:%s|%s' % (a, b),)).fetchone()
-                    p['last'] = x['t'] or 0
                     p['room'] = 'dm:%s|%s' % (a, b)
-                return self.reply({'me': me, 'people': people, 'unread': unread})
+                    p['online'] = tnow - PRESENCE.get(p['username'], 0) < 45
+                return self.reply({'me': me, 'people': people, 'unread': unread, 'last': last})
+            if len(seg) == 3 and seg[2] == 'typing' and method == 'POST':
+                if not ok_room(seg[1]):
+                    raise ApiError(403, 'That conversation is not available.')
+                TYPING[(seg[1], me)] = time.time()
+                return self.reply({'ok': True})
+            if len(seg) == 3 and seg[1] == 'msg' and method == 'DELETE':
+                r = c.execute('SELECT sender FROM chat WHERE id=?', (int(seg[2]) if seg[2].isdigit() else 0,)).fetchone()
+                if not r or r['sender'] != me:
+                    raise ApiError(403, 'You can only unsend your own messages.')
+                c.execute("UPDATE chat SET deleted=1, body='' WHERE id=?", (int(seg[2]),))
+                c.commit()
+                return self.reply({'ok': True})
             if len(seg) == 2 and method == 'GET':
                 room = seg[1]
                 if not ok_room(room):
                     raise ApiError(403, 'That conversation is not available.')
-                after = int(q_first(self.path, 'after') or 0)
                 rows = [dict(r) for r in c.execute(
-                    'SELECT m.id,m.ts,m.sender,m.body,u.name FROM chat m LEFT JOIN users u ON u.username=m.sender WHERE m.room=? AND m.id>? ORDER BY m.id DESC LIMIT 200',
-                    (room, after))][::-1]
+                    'SELECT m.id,m.ts,m.sender,m.body,m.deleted,u.name FROM chat m LEFT JOIN users u ON u.username=m.sender WHERE m.room=? ORDER BY m.id DESC LIMIT 200',
+                    (room,))][::-1]
                 if rows:
-                    c.execute('INSERT INTO chat_read(username,room,last_id) VALUES(?,?,?) ON CONFLICT(username,room) DO UPDATE SET last_id=MAX(last_id,excluded.last_id)',
-                              (me, room, rows[-1]['id']))
-                    c.commit()
-                return self.reply({'messages': rows})
+                    mark(room, rows[-1]['id'])
+                tnow = time.time()
+                typing = []
+                for (rm, who), t in list(TYPING.items()):
+                    if rm == room and who != me and tnow - t < 5:
+                        n = c.execute('SELECT name FROM users WHERE username=?', (who,)).fetchone()
+                        typing.append(n['name'] if n else who)
+                out = {'messages': rows, 'typing': typing}
+                if room.startswith('dm:'):
+                    other = [p for p in room[3:].split('|') if p != me][0]
+                    sr = c.execute('SELECT last_id FROM chat_read WHERE username=? AND room=?', (other, room)).fetchone()
+                    out['seen_id'] = sr['last_id'] if sr else 0
+                    out['online'] = tnow - PRESENCE.get(other, 0) < 45
+                return self.reply(out)
             if len(seg) == 2 and method == 'POST':
                 room = seg[1]
                 if not ok_room(room):
@@ -599,9 +637,8 @@ class H(SimpleHTTPRequestHandler):
                 if not text:
                     raise ApiError(400, 'Type a message first.')
                 cur = c.execute('INSERT INTO chat(ts,sender,room,body) VALUES(?,?,?,?)', (now(), me, room, text))
-                c.execute('INSERT INTO chat_read(username,room,last_id) VALUES(?,?,?) ON CONFLICT(username,room) DO UPDATE SET last_id=MAX(last_id,excluded.last_id)',
-                          (me, room, cur.lastrowid))
-                c.commit()
+                mark(room, cur.lastrowid)
+                TYPING.pop((room, me), None)
                 return self.reply({'id': cur.lastrowid})
             raise ApiError(404, 'Not found.')
         finally:
