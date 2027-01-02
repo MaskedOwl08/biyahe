@@ -41,6 +41,7 @@ DEFAULTS = {
     'backup_dir': '',          # optional second folder for backups, e.g. "D:\\TMO-Backups" (USB / other drive)
     'backup_keep_days': 60,
     'session_hours': 12,
+    'https_port': 8443,        # secure copy of the site, needed for voice calls. Only starts when data\\cert.pem and key.pem exist (see make-cert.py)
 }
 ROLES = ('admin', 'staff', 'viewer', 'disabled')
 MAX_BODY = 6 * 1024 * 1024
@@ -64,6 +65,10 @@ CFG = load_cfg()
 
 
 # ---------------------------------------------------------------- database
+SIGNALS = {}    # username -> waiting voice-call messages (offer / answer / hangup ...), kept in memory only
+SIG_LOCK = threading.Lock()
+CERT = os.path.join(DATA, 'cert.pem')
+KEY = os.path.join(DATA, 'key.pem')
 PRESENCE = {}   # username -> last time the chat asked (for the green 'active' dot)
 TYPING = {}     # (room, username) -> last time they typed
 
@@ -441,6 +446,8 @@ class H(SimpleHTTPRequestHandler):
             return self.users(method, seg)
         if seg and seg[0] == 'chat':
             return self.chat(method, seg)
+        if seg and seg[0] == 'call':
+            return self.call(method, seg)
         if seg == ['log'] and method == 'GET':
             self.need('admin')
             c = conn()
@@ -594,7 +601,8 @@ class H(SimpleHTTPRequestHandler):
                     a, b = sorted([me, p['username']])
                     p['room'] = 'dm:%s|%s' % (a, b)
                     p['online'] = tnow - PRESENCE.get(p['username'], 0) < 45
-                return self.reply({'me': me, 'people': people, 'unread': unread, 'last': last})
+                return self.reply({'me': me, 'people': people, 'unread': unread, 'last': last,
+                                   'https_port': int(CFG.get('https_port') or 0) if os.path.exists(CERT) and os.path.exists(KEY) else 0})
             if len(seg) == 3 and seg[2] == 'typing' and method == 'POST':
                 if not ok_room(seg[1]):
                     raise ApiError(403, 'That conversation is not available.')
@@ -643,6 +651,40 @@ class H(SimpleHTTPRequestHandler):
             raise ApiError(404, 'Not found.')
         finally:
             c.close()
+
+    # --- voice calls: the browsers talk to each other directly; this only passes their hello messages along.
+    def call(self, method, seg):
+        u = self.need()
+        me = u['username']
+        PRESENCE[me] = time.time()
+        tnow = time.time()
+        if seg == ['call', 'poll'] and method == 'GET':
+            with SIG_LOCK:
+                items = [m for m in SIGNALS.pop(me, []) if tnow - m['t'] < 90]
+            return self.reply({'signals': items})
+        if seg == ['call', 'signal'] and method == 'POST':
+            d = self.body()
+            to = str(d.get('to') or '')
+            kind = str(d.get('kind') or '')
+            if kind not in ('offer', 'answer', 'decline', 'hangup', 'busy') or to == me:
+                raise ApiError(400, 'Bad call message.')
+            c = conn()
+            try:
+                r = c.execute("SELECT username FROM users WHERE username=? AND role!='disabled'", (to,)).fetchone()
+            finally:
+                c.close()
+            if not r:
+                raise ApiError(404, 'That person is not available.')
+            sdp = str(d.get('sdp') or '')
+            if len(sdp) > 40000:
+                raise ApiError(413, 'Too large.')
+            msg = {'from': me, 'name': u['name'], 'kind': kind, 'callId': str(d.get('callId') or '')[:40], 'sdp': sdp, 't': tnow}
+            with SIG_LOCK:
+                q = [m for m in SIGNALS.get(to, []) if tnow - m['t'] < 90][-30:]
+                q.append(msg)
+                SIGNALS[to] = q
+            return self.reply({'ok': True})
+        raise ApiError(404, 'Not found.')
 
     def users(self, method, seg):
         u = self.need('admin')
@@ -849,11 +891,27 @@ def main():
         print('Is the server already running in another window? Close it and try again.')
         sys.exit(1)
     httpd.daemon_threads = True
+    secure = None
+    if os.path.exists(CERT) and os.path.exists(KEY) and int(CFG.get('https_port') or 0):
+        try:
+            import ssl
+            sctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            sctx.load_cert_chain(CERT, KEY)
+            secure = ThreadingHTTPServer(('0.0.0.0', int(CFG['https_port'])), functools.partial(H, directory=ROOT))
+            secure.socket = sctx.wrap_socket(secure.socket, server_side=True)
+            secure.daemon_threads = True
+            threading.Thread(target=secure.serve_forever, daemon=True).start()
+        except Exception as e:
+            secure = None
+            print('Secure (https) copy did not start:', e)
     threading.Thread(target=backup_loop, daemon=True).start()
     print('TMO Cuyo Admin Hub is running.  (Keep this window open; close it to stop.)')
     print('  On this PC:        http://localhost:%d/' % port)
     for ip in lan_ips():
         print('  Other devices:     http://%s:%d/' % (ip, port))
+    if secure:
+        for ip in ['localhost'] + lan_ips():
+            print('  Secure (calls):    https://%s:%d/' % (ip, int(CFG['https_port'])))
     print('  Data file:         %s' % DB)
     print('  Backups:           %s%s' % (BK, ('  +  ' + CFG['backup_dir']) if CFG.get('backup_dir') else ''))
     try:

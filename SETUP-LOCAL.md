@@ -52,3 +52,18 @@ The server also refuses to hand saved data (PR, HR, Supply, Budget) to accounts 
 To add a new app later: add one line to `APPS` in `auth.js` (key, name, page file). It then appears in the checkbox list automatically.
 People set to *All apps* get it at once; people set to *Only these* do not, until you tick it for them.
 If the app saves data on the server, also add its document to `DOC_MODULES` in `server.py`.
+
+## Voice calls (secure copy of the site)
+
+Browsers only allow the microphone on a secure (https) page. The server can run a second, secure copy on port 8443.
+One-time setup on the server PC:
+
+    pip install cryptography
+    python make-cert.py 100.80.104.1        (add the Tailscale address too, if you use it)
+
+Open port 8443 in Windows Firewall (administrator window):
+
+    netsh advfirewall firewall add rule name="TMO Hub Secure" dir=in action=allow protocol=TCP localport=8443
+
+Restart the server. People who want to call (and answer) open the app at `https://<server address>:8443/` and accept the
+one-time browser warning (Advanced, Continue). The normal `http://...:8080` address keeps working for everything else.

@@ -5,7 +5,7 @@
   const base=(function(){const s=document.currentScript&&document.currentScript.src;return s?s.replace(/[^\/]*$/,''):''})();
   const api=(m,u,b)=>fetch(base+u,{method:m,credentials:'same-origin',headers:{'Content-Type':'application/json','X-TMO':'1'},body:b?JSON.stringify(b):undefined}).then(r=>r.ok?r.json():Promise.reject(r.status));
   const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let me='',people=[],unread={},last={},room=null,open=false,timer=0,sig='',lastTypeSent=0,filt='',thread={messages:[],typing:[],seen_id:0,online:false},prevTotal=-1,emojiOn=false;
+  let httpsPort=0,me='',people=[],unread={},last={},room=null,open=false,timer=0,sig='',lastTypeSent=0,filt='',thread={messages:[],typing:[],seen_id:0,online:false},prevTotal=-1,emojiOn=false;
   const COLORS=['#3B4EF0','#F0568F','#2DD4A7','#FB923C','#A78BFA','#22D3EE','#E5484D','#0EA5A4'];
   const col=s=>{let h=0;for(const ch of String(s))h=(h*31+ch.charCodeAt(0))|0;return COLORS[Math.abs(h)%COLORS.length]};
   const ini=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
@@ -79,7 +79,15 @@
 [data-theme=light] #tmoChat .unsend{background:rgba(16,40,80,.12)}[data-theme=light] #tmoChat .bb.un{border-color:rgba(16,40,80,.3)}
 [data-theme=light] #tmoChat .emo{background:#fff;border-color:rgba(16,40,80,.18)}
 #onlineNow .chip{display:inline-flex;align-items:center;gap:7px}#onlineNow .chip u{width:9px;height:9px;border-radius:50%;background:#31d66b;box-shadow:0 0 6px #31d66b}
-@media print{#tmoChat,#tmoChatBtn{display:none!important}}`;
+#tmoCall{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:80;display:none;align-items:center;gap:12px;padding:10px 14px 10px 10px;border-radius:99px;background:#0d1347;color:#fff;border:1px solid rgba(255,255,255,.22);box-shadow:0 14px 40px rgba(0,0,0,.5);font-family:-apple-system,"Segoe UI",Roboto,sans-serif;max-width:calc(100vw - 20px)}
+#tmoCall.on{display:flex}#tmoCall .av{position:relative;flex:0 0 auto;display:inline-grid;place-items:center;width:44px;height:44px;border-radius:50%;color:#fff;font-weight:700;font-size:15px}
+#tmoCall.ring .av{animation:tcRing 1s ease-in-out infinite}
+@keyframes tcRing{0%,100%{box-shadow:0 0 0 0 rgba(49,214,107,.6)}50%{box-shadow:0 0 0 12px rgba(49,214,107,0)}}
+#tmoCall .t{min-width:110px}#tmoCall .t b{display:block;font-size:14.5px}#tmoCall .t small{font-size:12.5px;opacity:.75}
+#tmoCall button{border:0;border-radius:50%;width:42px;height:42px;cursor:pointer;color:#fff;display:grid;place-items:center;padding:0;background:rgba(255,255,255,.16)}
+#tmoCall button svg{width:20px;height:20px}#tmoCall .ok{background:#1fae52}#tmoCall .no{background:#e5484d}#tmoCall .mt.on{background:#fff;color:#0d1347}
+#tmoCall .lnk{display:block;font-size:12px;color:#ffd27a;margin-top:2px}
+@media print{#tmoChat,#tmoChatBtn,#tmoCall{display:none!important}}`;
   const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
 
   const btn=document.createElement('button');btn.id='tmoChatBtn';btn.type='button';btn.title='Office chat';
@@ -118,11 +126,12 @@
   function openRoom(r){
     room=r;thread={messages:[],typing:[],seen_id:0,online:false};sig='';emojiOn=false;delete unread[r];badge();
     const isAll=r==='all',p=people.find(x=>x.room===r);
-    box.innerHTML=`<div class="hd"><button class="ib" id="cB" title="Back">&#8592;</button>${isAll?grp('s'):av(p?p.name:'',p&&p.username,false,'s')}<div class="n"><b>${isAll?'Office (everyone)':esc(p?p.name:'')}</b><small id="cSub">${isAll?'All staff':''}</small></div><button class="ib" id="cX" title="Close">&times;</button></div>
+    box.innerHTML=`<div class="hd"><button class="ib" id="cB" title="Back">&#8592;</button>${isAll?grp('s'):av(p?p.name:'',p&&p.username,false,'s')}<div class="n"><b>${isAll?'Office (everyone)':esc(p?p.name:'')}</b><small id="cSub">${isAll?'All staff':''}</small></div>${isAll||!window.RTCPeerConnection?'':'<button class="ib" id="cCall" title="Voice call"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></button>'}<button class="ib" id="cX" title="Close">&times;</button></div>
      <div class="ms" id="cM"><div class="emp">Loading…</div></div>
      <div class="emo" id="cE">${EMO.map(e=>`<button type="button">${e}</button>`).join('')}</div>
      <div class="cmp"><button class="ib" id="cEm" type="button" title="Emoji"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></svg></button><textarea id="cI" rows="1" placeholder="Aa" maxlength="2000"></textarea><button class="ib" id="cSend" type="button" title="Send"></button></div>`;
     $('cB').onclick=async()=>{await rooms();listView()};$('cX').onclick=closeAll;
+    if($('cCall')&&p)$('cCall').onclick=()=>startCall(p.username,p.name,p.room);
     const I=$('cI');
     const sendIcon=()=>{$('cSend').innerHTML=I.value.trim()?'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5v-6.2l11-2.3-11-2.3V3.5L22 12z"/></svg>':'<span style="font-size:22px">👍</span>'};sendIcon();
     I.oninput=()=>{I.style.height='38px';I.style.height=Math.min(96,I.scrollHeight)+'px';sendIcon();if(Date.now()-lastTypeSent>2500){lastTypeSent=Date.now();api('POST','api/chat/'+encodeURIComponent(room)+'/typing').catch(()=>{})}};
@@ -158,12 +167,94 @@
   }
   async function load(force){if(!room)return;try{const r=await api('GET','api/chat/'+encodeURIComponent(room));if(room){thread=r;if(r.messages.length){delete unread[room];badge()}render(force)}}catch(e){}}
   async function rooms(){
-    try{const r=await api('GET','api/chat/rooms');me=r.me;people=r.people;last=r.last||{};const was=total();unread=r.unread||{};if(open&&room)delete unread[room];
+    try{const r=await api('GET','api/chat/rooms');me=r.me;httpsPort=r.https_port||0;people=r.people;last=r.last||{};const was=total();unread=r.unread||{};if(open&&room)delete unread[room];
       const t=total();if(prevTotal>=0&&t>prevTotal&&!(open&&room&&!document.hidden))beep();prevTotal=t;badge();btn.classList.add('on');return true}catch(e){btn.classList.remove('on');return false}}
   async function tick(){if(document.hidden)return;await rooms();if(open){if(room)await load(false);else if(document.activeElement!==$('cS'))listView()}}
   function schedule(){clearInterval(timer);timer=setInterval(tick,open&&room?2500:open?5000:12000)}
   function closeAll(){open=false;box.classList.remove('on');schedule()}
   btn.onclick=async()=>{open=!open;box.classList.toggle('on',open);if(open){await rooms();room?openRoom(room):listView()}schedule()};
-  rooms().then(ok=>{if(ok)schedule()});
+
+  /* ---------- voice calls (WebRTC between the two browsers; the server only relays the hello messages) ---------- */
+  const PH='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>';
+  const MIC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>';
+  const cbox=document.createElement('div');cbox.id='tmoCall';document.documentElement.appendChild(cbox);
+  const audio=document.createElement('audio');audio.autoplay=true;document.documentElement.appendChild(audio);
+  let call=null,ringT=0,callPoll=0;
+  const mmss=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+  const nameOf=u=>(people.find(p=>p.username===u)||{}).name||u;
+  const sendSig=(to,kind,callId,sdp)=>api('POST','api/call/signal',{to,kind,callId,sdp}).catch(()=>{});
+  function needSecure(){
+    if(window.isSecureContext&&navigator.mediaDevices)return false;
+    const url=httpsPort?('https://'+location.hostname+':'+httpsPort+location.pathname):'';
+    alert('Voice calls need the secure copy of this site.\n'+(url?'Open it at:\n'+url+'\n\n(Your browser will show a one-time warning. Choose Advanced, then Continue.)':'Ask the administrator to set up the secure copy (make-cert.py).'));
+    return true}
+  function ui(){
+    if(!call){cbox.classList.remove('on');cbox.classList.remove('ring');clearInterval(ringT);return}
+    cbox.classList.add('on');cbox.classList.toggle('ring',call.state==='ringing'||call.state==='calling');
+    const n=call.name,a=av(n,call.peer,false);
+    const st={calling:'Calling…',ringing:'Incoming voice call',live:'<span id="cTm">'+mmss(call.secs||0)+'</span> · connected',connecting:'Connecting…'}[call.state]||'';
+    let btns='';
+    if(call.state==='ringing')btns=`<button class="ok" id="kOk" title="Answer">${PH}</button><button class="no" id="kNo" title="Decline">${PH}</button>`;
+    else if(call.state==='live')btns=`<button class="mt${call.muted?' on':''}" id="kMt" title="Mute">${MIC}</button><button class="no" id="kNo" title="Hang up">${PH}</button>`;
+    else btns=`<button class="no" id="kNo" title="Cancel">${PH}</button>`;
+    cbox.innerHTML=a+`<div class="t"><b>${esc(n)}</b><small>${st}</small></div>`+btns;
+    const ok=document.getElementById('kOk');if(ok)ok.onclick=acceptCall;
+    const no=document.getElementById('kNo');if(no)no.onclick=()=>endCall(call.state==='ringing'?'decline':'hangup');
+    const mt=document.getElementById('kMt');if(mt)mt.onclick=()=>{call.muted=!call.muted;call.stream.getAudioTracks().forEach(t=>t.enabled=!call.muted);ui()};
+  }
+  function gathered(pc){return new Promise(res=>{if(pc.iceGatheringState==='complete')return res();const f=()=>{if(pc.iceGatheringState==='complete'){pc.removeEventListener('icegatheringstatechange',f);res()}};pc.addEventListener('icegatheringstatechange',f);setTimeout(res,3500)})}
+  function mkPc(){
+    const pc=new RTCPeerConnection({iceServers:[]});
+    pc.ontrack=e=>{audio.srcObject=e.streams[0];audio.play().catch(()=>{})};
+    pc.onconnectionstatechange=()=>{if(!call)return;const s=pc.connectionState;
+      if(s==='connected'&&call.state!=='live'){call.state='live';call.secs=0;call.t0=Date.now();clearInterval(call.tm);call.tm=setInterval(()=>{call.secs=Math.round((Date.now()-call.t0)/1000);const e=document.getElementById('cTm');if(e)e.textContent=mmss(call.secs)},1000);ui()}
+      else if(s==='failed'||s==='closed'||(s==='disconnected'&&call.state==='live'))setTimeout(()=>{if(call&&pc===call.pc&&['failed','closed','disconnected'].includes(pc.connectionState))endCall('lost')},2500)};
+    return pc}
+  async function mic(){try{return await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})}catch(e){alert('The microphone is not available. Please allow the microphone for this site and try again.');return null}}
+  async function startCall(peer,name,roomId){
+    if(call){alert('You are already in a call.');return}
+    if(needSecure())return;
+    const stream=await mic();if(!stream)return;
+    const id=Math.random().toString(36).slice(2,12);
+    call={id,peer,name,room:roomId,state:'calling',mine:true,stream,pc:mkPc()};
+    stream.getTracks().forEach(t=>call.pc.addTrack(t,stream));ui();
+    try{const o=await call.pc.createOffer();await call.pc.setLocalDescription(o);await gathered(call.pc);
+      if(!call)return;await sendSig(peer,'offer',id,call.pc.localDescription.sdp)}catch(e){endCall('hangup');return}
+    call.to=setTimeout(()=>{if(call&&call.state==='calling')endCall('hangup','noanswer')},45000);
+  }
+  function ringIn(m){
+    if(call){sendSig(m.from,'busy',m.callId);return}
+    call={id:m.callId,peer:m.from,name:m.name||nameOf(m.from),state:'ringing',mine:false,offer:m.sdp,room:(people.find(p=>p.username===m.from)||{}).room};ui();
+    beep();clearInterval(ringT);ringT=setInterval(()=>{if(call&&call.state==='ringing')beep();else clearInterval(ringT)},2200);
+    call.to=setTimeout(()=>{if(call&&call.state==='ringing')endCall('decline','missed')},45000);
+  }
+  async function acceptCall(){
+    if(!call||call.state!=='ringing')return;
+    if(needSecure())return;
+    const stream=await mic();if(!stream)return;
+    clearInterval(ringT);clearTimeout(call.to);call.stream=stream;call.state='connecting';call.pc=mkPc();stream.getTracks().forEach(t=>call.pc.addTrack(t,stream));ui();
+    try{await call.pc.setRemoteDescription({type:'offer',sdp:call.offer});const a=await call.pc.createAnswer();await call.pc.setLocalDescription(a);await gathered(call.pc);
+      await sendSig(call.peer,'answer',call.id,call.pc.localDescription.sdp)}catch(e){endCall('hangup')}
+  }
+  function endCall(kind,why){
+    const c=call;if(!c)return;call=null;clearInterval(ringT);clearTimeout(c.to);clearInterval(c.tm);
+    if(kind&&['hangup','decline','busy'].includes(kind))sendSig(c.peer,kind,c.id);
+    try{c.pc&&c.pc.close()}catch(e){}try{c.stream&&c.stream.getTracks().forEach(t=>t.stop())}catch(e){}audio.srcObject=null;ui();
+    if(c.mine&&c.room){const txt=c.secs!=null&&c.t0?('📞 Voice call · '+mmss(c.secs)):'📞 Missed voice call';api('POST','api/chat/'+encodeURIComponent(c.room),{body:txt}).then(()=>{if(open&&room===c.room)load(true)}).catch(()=>{})}
+    if(why==='noanswer')alert(c.name+' did not answer.');
+    else if(kind==='busy')alert(c.name+' is on another call.');
+  }
+  function onSignal(m){
+    if(m.kind==='offer')return ringIn(m);
+    if(!call||m.callId!==call.id)return;
+    if(m.kind==='answer'&&call.mine&&call.state==='calling'){clearTimeout(call.to);call.state='connecting';ui();call.pc.setRemoteDescription({type:'answer',sdp:m.sdp}).catch(()=>endCall('hangup'))}
+    else if(m.kind==='hangup'){const wasRing=call.state==='ringing';const c=call;endCall(null);if(wasRing)try{}catch(e){}}
+    else if(m.kind==='decline'){const c=call;endCall(null);alert(c.name+' declined the call.')}
+    else if(m.kind==='busy'){endCall(null);alert(((people.find(p=>p.username===m.from)||{}).name||'The person')+' is on another call.')}
+  }
+  async function pollCalls(){try{const r=await api('GET','api/call/poll');(r.signals||[]).forEach(onSignal)}catch(e){}}
+  function startCallPoll(){clearInterval(callPoll);callPoll=setInterval(pollCalls,1500)}
+
+  rooms().then(ok=>{if(ok){schedule();if(window.RTCPeerConnection)startCallPoll()}});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
 })();
