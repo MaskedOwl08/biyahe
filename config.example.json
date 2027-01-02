@@ -1,0 +1,6 @@
+{
+  "port": 8080,
+  "backup_dir": "D:\\TMO-Backups",
+  "backup_keep_days": 60,
+  "session_hours": 12
+}

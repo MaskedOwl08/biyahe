@@ -127,7 +127,7 @@ textarea{ min-height:70px; resize:vertical; }
 </header>
 
 <main>
-  <div class="panel">
+  <div class="panel" id="panel-trips">
     <h2 id="tripPanelTitle">➕ Add trip</h2>
     <div class="grid-form">
       <div><label>Date</label><input type="date" id="a-date"></div>
@@ -149,7 +149,7 @@ textarea{ min-height:70px; resize:vertical; }
     <button id="tripCancelBtn" class="btn-clear" style="display:none;margin-top:10px" onclick="cancelEditTrip()">Cancel edit</button>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="panel-paste">
     <h2>📋 Paste a schedule post</h2>
     <p style="font-size:12.5px;color:#7FB3C4;margin-bottom:10px">Copy an announcement from Facebook and paste it here, or read it from a photo. Times and vessel names are detected automatically — review before adding.</p>
     <textarea id="p-paste" placeholder="e.g.&#10;TRIP SCHEDULE&#10;MV Milagrosa — Cuyo to Iloilo&#10;Departure: 8:00 PM&#10;..."></textarea>
@@ -180,7 +180,7 @@ textarea{ min-height:70px; resize:vertical; }
     </div>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="panel-all">
     <h2>📋 All trips</h2>
     <table>
       <thead>
@@ -190,7 +190,7 @@ textarea{ min-height:70px; resize:vertical; }
     </table>
   </div>
 
-  <div class="panel">
+  <div class="panel" id="panel-advisory">
     <h2>📢 Port advisory</h2>
     <textarea id="a-notice" placeholder="e.g. Signal No. 1 — all small craft trips suspended"></textarea>
     <div class="check">
@@ -259,6 +259,8 @@ function checkPin(){
   const val = document.getElementById('pinInput').value;
   if (val === ADMIN_PIN){
     sessionStorage.setItem('adminUnlocked', '1');
+    const nx = new URLSearchParams(location.search).get('next');
+    if (nx && /^[a-z0-9-]+\.html$/i.test(nx)){ location.href = nx; return; }
     document.getElementById('gate').style.display = 'none';
     init();
   } else {

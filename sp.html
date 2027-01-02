@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Supply & Property · TMO Cuyo</title><meta name="theme-color" content="#050B2E">
+<link rel="stylesheet" href="shell.css"></head><body>
+<script src="auth.js"></script>
+<script src="shell.js"></script>
+<script>
+const {esc,peso,today,uid,store,modal,closeModal,toast,print,kpi,fmtDate}=TMO,$=TMO.$;
+const items=store('sp','items',[]), ics=store('sp','ics',[]);
+const I=()=>items.get(), C=()=>ics.get(), item=id=>I().find(x=>x.id===id);
+const REM=['Serviceable','Unserviceable','For repair','Lost','Disposed'];
+const mismatch=i=>(+i.balance||0)!==(+i.onHand||0);
+const remPill=r=>`<span class="st ${r==='Serviceable'?'g':r==='For repair'?'y':'r'}">${esc(r)}</span>`;
+
+function overview(el){
+  const value=I().reduce((s,i)=>s+(+i.value||0)*(+i.onHand||0),0),mm=I().filter(mismatch).length,sv=I().length?Math.round(I().filter(i=>i.remarks==='Serviceable').length/I().length*100):0;
+  el.innerHTML=`<div class="row">${kpi('Semi-expendable value',peso(value),'--yellow',I().length+' item(s) on card','▤')}${kpi('ICS issued',C().length,'--teal','to '+new Set(C().map(c=>c.custodian)).size+' custodian(s)','▣')}
+   ${kpi('Count mismatches',mm,mm?'--pink':'--green','balance ≠ on hand','!')}${kpi('Serviceable',sv+'%','--green','of all property','✓')}</div>
+   <h2>Recent custodian slips</h2><div class="sub">Items issued to staff.</div><div class="box">${icsTable([...C()].reverse().slice(0,8),false)}</div>`}
+function icsTable(l,act){return `<table><tr><th>ICS No.</th><th>Date</th><th>Item</th><th>Custodian</th><th class="r">Qty</th><th class="r">Unit value</th>${act?'<th></th>':''}</tr>
+  ${l.length?l.map(c=>{const i=item(c.itemId)||{};return `<tr><td class="m">${esc(c.no)}</td><td>${c.date}</td><td>${esc(i.desc||'(deleted item)')}</td><td>${esc(c.custodian)}</td><td class="r">${c.qty}</td><td class="r">${peso(i.value)}</td>
+  ${act?`<td style="white-space:nowrap"><button class="btn s sm" onclick="printICS('${c.id}')">🖨️</button> <button class="btn s sm" onclick="delICS('${c.id}')">✕</button></td>`:''}</tr>`}).join(''):`<tr><td colspan="${act?7:6}" class="empty">No custodian slips yet.</td></tr>`}</table>`}
+
+function semi(el){
+  el.innerHTML=`<div class="bar"><div class="grow"><h2>Semi-expendable property</h2><div class="sub">Property cards with balance per card and quantity on hand.</div></div><button class="btn" onclick="openItem()">＋ Add item</button></div>
+   <div class="box"><table><tr><th>Property No.</th><th>Description</th><th>Article</th><th>Unit</th><th class="r">Unit value</th><th class="r">Balance</th><th class="r">On hand</th><th>Remarks</th><th></th></tr>
+   ${I().length?I().map(i=>`<tr><td class="m">${esc(i.propNo)}</td><td><b>${esc(i.desc)}</b></td><td>${esc(i.article)}</td><td>${esc(i.unit)}</td><td class="r">${peso(i.value)}</td><td class="r">${i.balance}</td><td class="r">${i.onHand}</td><td>${remPill(i.remarks)}</td>
+   <td style="white-space:nowrap"><button class="btn s sm" onclick="openItem('${i.id}')">Edit</button> <button class="btn s sm" onclick="delItem('${i.id}')">✕</button></td></tr>`).join(''):'<tr><td colspan="9" class="empty">No items yet.</td></tr>'}</table></div>`}
+function openItem(id){const i=id?item(id):{unit:'pc',remarks:'Serviceable'};
+  modal(`<h3><span>${id?'Edit item':'Add semi-expendable item'}</span><button onclick="closeModal()">✕</button></h3>
+  <div class="f c2"><div class="full"><label>Description *</label><input id="i-d" value="${esc(i.desc||'')}"></div><div><label>Article</label><input id="i-a" value="${esc(i.article||'')}"></div><div><label>Property No.</label><input id="i-p" value="${esc(i.propNo||'')}"></div>
+  <div><label>Unit</label><input id="i-u" value="${esc(i.unit||'')}"></div><div><label>Unit value (₱)</label><input type="number" step="any" id="i-v" value="${i.value??''}"></div>
+  <div><label>Balance per card</label><input type="number" id="i-b" value="${i.balance??''}"></div><div><label>On hand</label><input type="number" id="i-o" value="${i.onHand??''}"></div>
+  <div><label>Remarks</label><select id="i-r">${REM.map(r=>`<option ${i.remarks===r?'selected':''}>${r}</option>`).join('')}</select></div><div><label>Photo / PDF link</label><input id="i-l" value="${esc(i.link||'')}" placeholder="https://drive.google.com/…"></div></div>
+  <div class="acts"><button class="btn" onclick="saveItem('${id||''}')">Save</button><button class="btn s" onclick="closeModal()">Cancel</button></div>`)}
+function saveItem(id){const d={desc:$('i-d').value.trim(),article:$('i-a').value.trim(),propNo:$('i-p').value.trim(),unit:$('i-u').value.trim(),value:+$('i-v').value||0,balance:+$('i-b').value||0,onHand:+$('i-o').value||0,remarks:$('i-r').value,link:$('i-l').value.trim()};
+  if(!d.desc)return alert('Description is required.');const l=I();if(id)Object.assign(l.find(x=>x.id===id),d);else l.push({id:uid('i'),...d});items.set(l);closeModal();toast('Saved ✓')}
+function delItem(id){if(C().some(c=>c.itemId===id))return alert('This item has custodian slips. Delete those first.');if(!confirm('Delete this item?'))return;items.set(I().filter(x=>x.id!==id))}
+
+function icsTab(el){
+  el.innerHTML=`<div class="bar"><div class="grow"><h2>Inventory Custodian Slips (ICS)</h2><div class="sub">Issue semi-expendable items to a custodian.</div></div><button class="btn" onclick="openICS()">＋ New ICS</button></div><div class="box">${icsTable([...C()].reverse(),true)}</div>`}
+function nextICS(){const y=new Date().getFullYear();return `ICS-${y}-${String(C().filter(c=>c.no.startsWith('ICS-'+y)).length+1).padStart(3,'0')}`}
+function openICS(){if(!I().length)return alert('Add semi-expendable items first.');
+  modal(`<h3><span>New Inventory Custodian Slip</span><button onclick="closeModal()">✕</button></h3><div class="f c2">
+  <div class="full"><label>Item</label><select id="c-i">${I().map(i=>`<option value="${i.id}">${esc(i.desc)} (${esc(i.propNo)}) — ${issuedLeft(i)} available</option>`).join('')}</select></div>
+  <div><label>Custodian (received by)</label><input id="c-c"></div><div><label>Position</label><input id="c-p"></div><div><label>Quantity</label><input type="number" id="c-q" value="1" min="1"></div><div><label>Date</label><input type="date" id="c-d" value="${today()}"></div></div>
+  <div class="acts"><button class="btn" onclick="saveICS()">Issue &amp; save</button><button class="btn s" onclick="closeModal()">Cancel</button></div>`)}
+const issuedLeft=i=>(+i.onHand||0)-C().filter(c=>c.itemId===i.id).reduce((s,c)=>s+c.qty,0);
+function saveICS(){const i=item($('c-i').value),q=+$('c-q').value,c=$('c-c').value.trim();if(!c||!(q>0))return alert('Enter the custodian and a quantity.');
+  if(q>issuedLeft(i)&&!confirm(`Only ${issuedLeft(i)} available. Issue ${q} anyway?`))return;
+  const l=C();l.push({id:uid('c'),no:nextICS(),itemId:i.id,custodian:c,position:$('c-p').value.trim(),qty:q,date:$('c-d').value});ics.set(l);closeModal();toast('ICS saved ✓')}
+function delICS(id){if(!confirm('Delete this custodian slip?'))return;ics.set(C().filter(x=>x.id!==id))}
+function printICS(id){const c=C().find(x=>x.id===id),i=item(c.itemId)||{};
+  print(`<h1>INVENTORY CUSTODIAN SLIP</h1><div class="meta"><span><b>Entity:</b> Terminal Management Office – Cuyo</span><span><b>ICS No.:</b> ${esc(c.no)}</span></div>
+  <table><tr><th>Qty</th><th>Unit</th><th class="r">Unit cost</th><th class="r">Total cost</th><th>Description</th><th>Property No.</th></tr>
+  <tr><td>${c.qty}</td><td>${esc(i.unit)}</td><td class="r">${peso(i.value)}</td><td class="r">${peso(i.value*c.qty)}</td><td>${esc(i.desc)}${i.article?' — '+esc(i.article):''}</td><td>${esc(i.propNo)}</td></tr></table>
+  <div class="sig"><div><b>Received by:</b><br><br><br>${esc(c.custodian).toUpperCase()}<br>${esc(c.position||'')}<br>Date: ${fmtDate(c.date)}</div><div><b>Received from:</b><br><br><br>______________________________<br>Property / Supply Custodian<br>Date: ______________</div></div>`)}
+
+function count(el){
+  el.innerHTML=`<div class="bar"><div class="grow"><h2>Inventory count</h2></div><button class="btn s" onclick="printCountSheet()">🖨️ Print count sheet</button></div><div class="sub">Compare the balance per property card with the physical count. Update “On hand” after counting.</div>
+  <div class="box"><table><tr><th>Property No.</th><th>Item</th><th class="r">Balance per card</th><th style="width:130px">On hand (counted)</th><th class="r">Difference</th><th>Result</th><th></th></tr>
+  ${I().length?I().map(i=>{const d=(+i.onHand||0)-(+i.balance||0);return `<tr><td class="m">${esc(i.propNo)}</td><td><b>${esc(i.desc)}</b></td><td class="r">${i.balance}</td><td><input type="number" id="oh-${i.id}" value="${i.onHand}"></td>
+   <td class="r">${d>0?'+':''}${d}</td><td><span class="st ${d?'bad':'ok'}">${d?'Mismatch':'Match'}</span></td><td><button class="btn sm" onclick="saveCount('${i.id}')">Save</button></td></tr>`}).join(''):'<tr><td colspan="7" class="empty">No items to count.</td></tr>'}</table></div>`}
+function saveCount(id){const l=I();l.find(x=>x.id===id).onHand=+$('oh-'+id).value||0;items.set(l);toast('Count saved ✓')}
+
+function printTab(el){el.innerHTML=`<h2>Print data</h2><div class="sub">Property list and custodian slips, ready for printing.</div>
+  <button class="btn" onclick="printProps()">🖨️ Print property list</button> <button class="btn s" onclick="printICSList()">🖨️ Print ICS register</button> <button class="btn s" onclick="printCountSheet()">🖨️ Print inventory count sheet</button>`}
+function printCountSheet(){print(`<h1>PHYSICAL COUNT SHEET — SEMI-EXPENDABLE PROPERTY</h1><div class="meta"><span>Terminal Management Office – Cuyo</span><span>As of ${fmtDate(today())}</span></div>
+  <table><tr><th>Property No.</th><th>Description</th><th>Unit</th><th class="r">Balance per card</th><th class="r">Actual count</th><th class="r">Difference</th><th>Remarks</th></tr>
+  ${I().map(i=>`<tr><td>${esc(i.propNo)}</td><td>${esc(i.desc)}</td><td>${esc(i.unit)}</td><td class="r">${i.balance}</td><td style="height:26px"></td><td></td><td></td></tr>`).join('')}</table>
+  <div class="sig" style="margin-top:14px"><div><b>Counted by:</b><br><br><br>______________________________<br>Name / Designation</div><div><b>Verified by:</b><br><br><br>______________________________<br>Name / Designation</div></div>`)}
+function printProps(){print(`<h1>SEMI-EXPENDABLE PROPERTY — TMO CUYO</h1><div class="meta"><span>As of ${fmtDate(today())}</span></div><table><tr><th>Property No.</th><th>Description</th><th>Unit</th><th class="r">Unit value</th><th class="r">Balance</th><th class="r">On hand</th><th>Remarks</th></tr>
+  ${I().map(i=>`<tr><td>${esc(i.propNo)}</td><td>${esc(i.desc)}</td><td>${esc(i.unit)}</td><td class="r">${peso(i.value)}</td><td class="r">${i.balance}</td><td class="r">${i.onHand}</td><td>${esc(i.remarks)}</td></tr>`).join('')}</table>`)}
+function printICSList(){print(`<h1>ICS REGISTER — TMO CUYO</h1><table><tr><th>ICS No.</th><th>Date</th><th>Item</th><th>Custodian</th><th class="r">Qty</th></tr>
+  ${C().map(c=>`<tr><td>${esc(c.no)}</td><td>${c.date}</td><td>${esc((item(c.itemId)||{}).desc||'')}</td><td>${esc(c.custodian)}</td><td class="r">${c.qty}</td></tr>`).join('')}</table>`)}
+
+TMO.page({mod:'sp',title:'Supply & Property',tabs:[{id:'overview',label:'Overview',render:overview},{id:'semi',label:'Semi-Expendable',render:semi},{id:'ics',label:'ICS',render:icsTab},{id:'count',label:'Inventory Count',render:count},{id:'print',label:'Print Data',print:true,render:printTab}]});
+TMO.bind(items,ics);
+</script></body></html>

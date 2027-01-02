@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>HR Files · TMO Cuyo</title><meta name="theme-color" content="#050B2E">
+<link rel="stylesheet" href="shell.css"></head><body>
+<script src="auth.js"></script>
+<script src="shell.js"></script>
+<script>
+const {esc,peso,today,who,uid,store,modal,closeModal,toast,print,kpi,fmtDate}=TMO,$=TMO.$;
+const emps=store('hr','employees',[]), leaves=store('hr','leaves',[]);
+const E=()=>emps.get(), L=()=>leaves.get();
+const TYPES=['Vacation Leave','Mandatory/Forced Leave','Sick Leave','Maternity Leave','Paternity Leave','Special Privilege Leave','Solo Parent Leave','Study Leave','10-Day VAWC Leave','Rehabilitation Privilege','Special Leave Benefits for Women','Special Emergency (Calamity) Leave','Adoption Leave','Others'];
+const DETAILS={'Vacation Leave':['Within the Philippines','Abroad'],'Special Privilege Leave':['Within the Philippines','Abroad'],'Sick Leave':['In Hospital','Out Patient']};
+const deductFrom=t=>t==='Sick Leave'?'sl':(t==='Vacation Leave'||t==='Mandatory/Forced Leave')?'vl':null;
+const fullName=e=>e?`${e.last}, ${e.first}${e.middle?' '+e.middle:''}`:'';
+const fmt2=n=>(+n||0).toFixed(3).replace(/0$/,'');
+let lf={}; // leave form state
+
+/* ---------- Personnel masterlist ---------- */
+function masterlist(el){
+  el.innerHTML=`<div class="bar"><div class="grow"><h2>Personnel records</h2><div class="sub">${E().length} employee(s) on file.</div></div>
+   <input type="search" id="eq" placeholder="🔍 Search name or position…" oninput="fillEmps()"><button class="btn s" onclick="printMaster()">🖨️ Print</button><button class="btn" onclick="openEmp()">＋ Add employee</button></div>
+   <div class="box"><table><tr><th>Name</th><th>Position</th><th>Salary</th><th>Status</th><th>Date hired</th><th class="r">VL</th><th class="r">SL</th><th></th></tr><tbody id="eb"></tbody></table></div>`;fillEmps();
+}
+function fillEmps(){const s=($('eq')?.value||'').toLowerCase();const l=E().filter(e=>(fullName(e)+e.position).toLowerCase().includes(s));
+  $('eb').innerHTML=l.length?l.map(e=>`<tr><td><b>${esc(fullName(e))}</b></td><td>${esc(e.position)}</td><td>${esc(e.salary)}</td><td><span class="st ${e.status==='Active'?'g':'draft'}">${esc(e.status)}</span></td><td>${e.hired||'—'}</td>
+   <td class="r">${fmt2(e.vl)}</td><td class="r">${fmt2(e.sl)}</td><td style="white-space:nowrap"><button class="btn s sm" onclick="openEmp('${e.id}')">Edit</button> <button class="btn s sm" onclick="delEmp('${e.id}')">✕</button></td></tr>`).join('')
+   :'<tr><td colspan="8" class="empty">No employees yet. Click “＋ Add employee”.</td></tr>'}
+function openEmp(id){const e=id?E().find(x=>x.id===id):{status:'Active',vl:0,sl:0};
+  modal(`<h3><span>${id?'Edit employee':'Add employee'}</span><button onclick="closeModal()">✕</button></h3>
+   <div class="f"><div><label>Last name</label><input id="e-l" value="${esc(e.last||'')}"></div><div><label>First name</label><input id="e-f" value="${esc(e.first||'')}"></div>
+   <div><label>Middle name</label><input id="e-m" value="${esc(e.middle||'')}"></div><div><label>Employment status</label><select id="e-s">${['Active','Inactive','Retired'].map(x=>`<option ${e.status===x?'selected':''}>${x}</option>`).join('')}</select></div>
+   <div class="s2"><label>Position</label><input id="e-p" value="${esc(e.position||'')}" placeholder="e.g. Port Operations Officer"></div>
+   <div><label>Salary grade / step</label><input id="e-sal" value="${esc(e.salary||'')}" placeholder="SG 13, Step 1"></div><div><label>Date hired</label><input type="date" id="e-h" value="${e.hired||''}"></div>
+   <div><label>Vacation leave credits</label><input type="number" step="any" id="e-vl" value="${e.vl||0}"></div><div><label>Sick leave credits</label><input type="number" step="any" id="e-sl" value="${e.sl||0}"></div></div>
+   <div class="acts"><button class="btn" onclick="saveEmp('${id||''}')">Save</button><button class="btn s" onclick="closeModal()">Cancel</button></div>`)}
+function saveEmp(id){const d={last:$('e-l').value.trim(),first:$('e-f').value.trim(),middle:$('e-m').value.trim(),status:$('e-s').value,position:$('e-p').value.trim(),salary:$('e-sal').value.trim(),hired:$('e-h').value,vl:+$('e-vl').value||0,sl:+$('e-sl').value||0};
+  if(!d.last||!d.first)return alert('Last and first name are required.');const l=E();
+  if(id)Object.assign(l.find(x=>x.id===id),d);else l.push({id:uid('e'),...d});emps.set(l);closeModal();toast('Saved ✓')}
+function delEmp(id){if(!confirm('Remove this employee record?'))return;emps.set(E().filter(x=>x.id!==id))}
+
+/* ---------- Leave credits ---------- */
+function credits(el){
+  el.innerHTML=`<div class="bar"><div class="grow"><h2>Leave credits</h2><div class="sub">Edit balances directly, or add the monthly earning (1.25 VL + 1.25 SL) for all active employees.</div></div>
+   <button class="btn s" onclick="printCredits()">🖨️ Print</button><button class="btn" onclick="accrue()">＋ Add monthly credits (1.25 / 1.25)</button></div>
+   <div class="box"><table><tr><th>Employee</th><th>Position</th><th style="width:140px">Vacation</th><th style="width:140px">Sick</th><th></th></tr>
+   ${E().length?E().map(e=>`<tr><td><b>${esc(fullName(e))}</b></td><td>${esc(e.position)}</td><td><input type="number" step="any" id="v-${e.id}" value="${e.vl||0}"></td><td><input type="number" step="any" id="s-${e.id}" value="${e.sl||0}"></td>
+   <td><button class="btn sm" onclick="saveCredit('${e.id}')">Save</button></td></tr>`).join(''):'<tr><td colspan="5" class="empty">Add employees first (Personnel Masterlist tab).</td></tr>'}</table></div>`}
+function saveCredit(id){const l=E(),e=l.find(x=>x.id===id);e.vl=+$('v-'+id).value||0;e.sl=+$('s-'+id).value||0;emps.set(l);toast('Credits updated ✓')}
+function accrue(){if(!confirm('Add 1.25 vacation and 1.25 sick leave credits to every active employee?'))return;const l=E();l.filter(e=>e.status==='Active').forEach(e=>{e.vl=+(e.vl+1.25).toFixed(3);e.sl=+(e.sl+1.25).toFixed(3)});emps.set(l);toast('Monthly credits added ✓')}
+
+/* ---------- Leave application ---------- */
+function workDays(a,b){if(!a||!b||b<a)return 0;let n=0;for(let d=new Date(a+'T00:00'),e=new Date(b+'T00:00');d<=e;d.setDate(d.getDate()+1)){const w=d.getDay();if(w&&w!==6)n++}return n}
+function inclusive(a,b){if(!a)return'';const f=x=>new Date(x+'T00:00').toLocaleDateString('en-PH',{month:'short',day:'numeric',year:'numeric'});return !b||a===b?f(a):f(a)+' – '+f(b)}
+function application(el){
+  lf=Object.assign({filed:today(),type:'Vacation Leave',comm:'Not Requested'},lf);
+  el.innerHTML=`<h2>New Leave Application</h2><div class="sub">Fills in the standard Civil Service leave form (CS Form 6) and prints it.</div>
+   <div class="f"><div><label>Employee</label><select id="l-e" onchange="syncL()"><option value="">– Select employee –</option>${E().filter(e=>e.status==='Active').map(e=>`<option value="${e.id}" ${lf.emp===e.id?'selected':''}>${esc(fullName(e))}</option>`).join('')}</select></div>
+   <div><label>Type of leave</label><select id="l-t" onchange="syncL(true)">${TYPES.map(t=>`<option ${lf.type===t?'selected':''}>${t}</option>`).join('')}</select></div>
+   <div><label>Date of filing</label><input type="date" id="l-d" value="${lf.filed}" onchange="syncL()"></div><div><label>Salary</label><input id="l-sal" value="${esc(lf.salary||'')}" placeholder="SG 13, Step 1" oninput="syncL()"></div>
+   <div><label>Details</label><select id="l-det" onchange="syncL()"></select></div><div class="s2"><label>Specify place / illness</label><input id="l-sp" value="${esc(lf.specify||'')}" oninput="syncL()"></div>
+   <div><label>Commutation</label><select id="l-c" onchange="syncL()">${['Not Requested','Requested'].map(c=>`<option ${lf.comm===c?'selected':''}>${c}</option>`).join('')}</select></div>
+   <div><label>From</label><input type="date" id="l-f" value="${lf.from||''}" onchange="syncL()"></div><div><label>To</label><input type="date" id="l-to" value="${lf.to||''}" onchange="syncL()"></div>
+   <div><label>No. of working days</label><input type="number" step="any" id="l-n" value="${lf.days??''}" oninput="syncL()"></div><div><label>Inclusive dates (editable)</label><input id="l-inc" value="${esc(lf.inc||'')}" oninput="syncL()"></div></div>
+   <div id="creditNote" class="sub"></div>
+   <button class="btn" onclick="saveLeave(true)">Save &amp; Print</button> <button class="btn s" onclick="saveLeave(false)">Save only</button>
+   <button class="btn s" onclick="printForm(draftLeave())">Print only (don't save)</button> <button class="btn s" onclick="lf={};TMO.go('apply');TMO.refresh()">Clear</button>
+   <h2 style="margin-top:26px">Leave applications</h2><div class="sub">Approving a vacation, sick or mandatory leave deducts the days from the employee's credits.</div>
+   <div class="box"><table><tr><th>Employee</th><th>Type</th><th>Inclusive dates</th><th class="r">Days</th><th>Status</th><th></th></tr><tbody id="lb"></tbody></table></div>`;
+  fillDetails();syncCredit();fillLeaves();
+}
+function fillDetails(){const o=DETAILS[lf.type]||[];$('l-det').innerHTML=o.length?o.map(x=>`<option ${lf.detail===x?'selected':''}>${x}</option>`).join(''):'<option value="">—</option>';$('l-det').disabled=!o.length}
+function syncL(typeChanged){
+  const e=E().find(x=>x.id===$('l-e').value);
+  const empChanged=(e?.id||'')!==(lf.emp||'');lf.emp=e?.id||'';
+  lf.type=$('l-t').value;lf.filed=$('l-d').value;lf.specify=$('l-sp').value;lf.comm=$('l-c').value;
+  if(empChanged&&e&&!$('l-sal').value){$('l-sal').value=e.salary||''}lf.salary=$('l-sal').value;
+  if(typeChanged)fillDetails();lf.detail=$('l-det').value;
+  const f=$('l-f').value,t=$('l-to').value;
+  if(f!==lf.from||t!==lf.to){lf.from=f;lf.to=t;$('l-n').value=workDays(f,t)||'';$('l-inc').value=inclusive(f,t)}
+  lf.days=$('l-n').value===''?'':+$('l-n').value;lf.inc=$('l-inc').value;syncCredit();
+}
+function syncCredit(){const e=E().find(x=>x.id===lf.emp),k=deductFrom(lf.type),n=$('creditNote');
+  n.textContent=e?(k?`${fullName(e)} has ${fmt2(e[k])} ${k==='vl'?'vacation':'sick'} leave credit(s). This application: ${lf.days||0} day(s).`:`${fullName(e)} — this leave type does not deduct vacation/sick credits.`):''}
+function draftLeave(){const e=E().find(x=>x.id===lf.emp);if(!e){alert('Please select an employee.');return null}
+  if(!lf.from||!lf.to||!lf.days){alert('Please enter the leave dates and number of days.');return null}
+  return {id:uid('l'),empId:e.id,name:fullName(e),last:e.last,first:e.first,middle:e.middle,position:e.position,salary:lf.salary||e.salary,type:lf.type,detail:lf.detail,specify:lf.specify,filed:lf.filed,from:lf.from,to:lf.to,days:+lf.days,inc:lf.inc,comm:lf.comm,status:'pending',snap:{vl:e.vl,sl:e.sl},history:[]}}
+function saveLeave(doPrint){const d=draftLeave();if(!d)return;const l=L();l.push(d);leaves.set(l);toast('Leave application saved ✓');if(doPrint)printForm(d);lf={};TMO.refresh()}
+function fillLeaves(){const l=[...L()].reverse();$('lb').innerHTML=l.length?l.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td>${esc(x.type)}</td><td>${esc(x.inc)}</td><td class="r">${x.days}</td><td><span class="st ${x.status}">${x.status}</span></td>
+  <td style="white-space:nowrap">${x.status==='pending'?`<button class="btn ok sm" onclick="decide('${x.id}','approved')">Approve</button> <button class="btn no sm" onclick="decide('${x.id}','disapproved')">Disapprove</button> `:''}<button class="btn s sm" onclick="printSaved('${x.id}')">🖨️</button> <button class="btn s sm" onclick="delLeave('${x.id}')">✕</button></td></tr>`).join(''):'<tr><td colspan="6" class="empty">No leave applications yet.</td></tr>'}
+function decide(id,s){const l=L(),x=l.find(v=>v.id===id);
+  if(s==='approved'){const k=deductFrom(x.type);if(k){const el=E(),e=el.find(v=>v.id===x.empId);
+    if(!e)return alert('Employee record not found.');
+    if(e[k]<x.days&&!confirm(`Only ${fmt2(e[k])} credit(s) available for ${x.days} day(s). Approve anyway (balance goes negative)?`))return;
+    e[k]=+(e[k]-x.days).toFixed(3);x.deducted=k;emps.set(el)}}
+  x.status=s;x.decidedAt=today();leaves.set(l);toast(s==='approved'?'Approved ✓':'Disapproved')}
+function delLeave(id){if(!confirm('Delete this leave application?'))return;const l=L(),x=l.find(v=>v.id===id);
+  if(x.deducted){const el=E(),e=el.find(v=>v.id===x.empId);if(e){e[x.deducted]=+(e[x.deducted]+x.days).toFixed(3);emps.set(el)}}leaves.set(l.filter(v=>v.id!==id))}
+const printSaved=id=>printForm(L().find(x=>x.id===id));
+
+/* ---------- CS Form 6 print ---------- */
+function printForm(x){if(!x)return;
+  const cb=on=>`<span class="cb">${on?'✓':''}</span>`,k=deductFrom(x.type),sn=x.snap||{vl:0,sl:0};
+  const lessVL=k==='vl'?x.days:0,lessSL=k==='sl'?x.days:0;
+  const det=(t,o)=>x.type===t?o.map(v=>`${cb(x.detail===v)}${v}`).join('<br>'):'';
+  print(`<div style="font-size:10px"><i>Civil Service Form No. 6 · Revised 2020</i></div><h1>APPLICATION FOR LEAVE</h1>
+  <table><tr><td style="width:45%">1. OFFICE/DEPARTMENT<br><b>Philippine Ports Authority — Terminal Management Office, Cuyo, Palawan</b></td><td colspan="2">2. NAME: (Last) (First) (Middle)<br><b>${esc(x.last)}&nbsp;&nbsp;&nbsp;&nbsp;${esc(x.first)}&nbsp;&nbsp;&nbsp;&nbsp;${esc(x.middle||'')}</b></td></tr>
+  <tr><td>3. DATE OF FILING<br><b>${fmtDate(x.filed)}</b></td><td>4. POSITION<br><b>${esc(x.position)}</b></td><td>5. SALARY<br><b>${esc(x.salary||'')}</b></td></tr>
+  <tr><td colspan="3" style="text-align:center"><b>6. DETAILS OF APPLICATION</b></td></tr>
+  <tr><td><b>6.A TYPE OF LEAVE TO BE AVAILED OF</b><br>${TYPES.map(t=>`${cb(x.type===t)}${t}${t==='Others'&&x.type==='Others'?': '+esc(x.specify||''):''}`).join('<br>')}</td>
+  <td colspan="2"><b>6.B DETAILS OF LEAVE</b><br>${det('Vacation Leave',DETAILS['Vacation Leave'])||''}${det('Special Privilege Leave',DETAILS['Special Privilege Leave'])}${det('Sick Leave',DETAILS['Sick Leave'])}
+   ${x.specify?`<br>Specify: <u>${esc(x.specify)}</u>`:''}<br><br><b>6.C NUMBER OF WORKING DAYS APPLIED FOR</b><br><u>&nbsp;${x.days}&nbsp;</u> day(s)<br>INCLUSIVE DATES: <u>${esc(x.inc)}</u><br><br><b>6.D COMMUTATION</b><br>${cb(x.comm==='Not Requested')}Not Requested<br>${cb(x.comm==='Requested')}Requested<br><br><br><div style="text-align:center">______________________________<br>(Signature of Applicant)</div></td></tr>
+  <tr><td><b>7.A CERTIFICATION OF LEAVE CREDITS</b><br>As of <u>${fmtDate(x.filed)}</u><table><tr><th></th><th>Vacation</th><th>Sick</th></tr><tr><td>Total Earned</td><td>${fmt2(sn.vl)}</td><td>${fmt2(sn.sl)}</td></tr><tr><td>Less this application</td><td>${lessVL?fmt2(lessVL):''}</td><td>${lessSL?fmt2(lessSL):''}</td></tr><tr><td>Balance</td><td>${fmt2(sn.vl-lessVL)}</td><td>${fmt2(sn.sl-lessSL)}</td></tr></table><br><br><div style="text-align:center">______________________________<br>(Authorized Officer)</div></td>
+  <td colspan="2"><b>7.B RECOMMENDATION</b><br>${cb(x.status==='approved')}For approval<br>${cb(x.status==='disapproved')}For disapproval due to ______________________<br><br><br><div style="text-align:center">______________________________<br>(Authorized Officer)</div></td></tr>
+  <tr><td><b>7.C APPROVED FOR:</b><br>______ days with pay<br>______ days without pay<br>______ others (specify)</td><td colspan="2"><b>7.D DISAPPROVED DUE TO:</b><br>__________________________________<br><br><br><div style="text-align:center">______________________________<br>(Authorized Official)</div></td></tr></table>`)}
+
+/* ---------- Print data ---------- */
+const hdr=(t,sub)=>`<h1>${t}</h1><div style="text-align:center">Philippine Ports Authority — Terminal Management Office, Cuyo, Palawan</div><div class="meta"><span>${sub||''}</span><span>Printed ${fmtDate(today())}</span></div>`;
+const sigs=()=>`<div class="sig" style="margin-top:14px"><div><b>Prepared by:</b><br><br><br>______________________________<br>Name / Designation</div><div><b>Noted by:</b><br><br><br>______________________________<br>Name / Designation</div></div>`;
+function printTab(el){el.innerHTML=`<h2>Print data</h2><div class="sub">Reports ready for printing.</div>
+  <div class="row"><div class="k"><small>Personnel masterlist</small><b style="font-size:20px">${E().length} employee(s)</b><i><button class="btn sm" onclick="printMaster()">🖨️ Print</button></i></div>
+  <div class="k"><small>Leave credits</small><b style="font-size:20px">as of today</b><i><button class="btn sm" onclick="printCredits()">🖨️ Print</button></i></div>
+  <div class="k"><small>Leave applications register</small><b style="font-size:20px">${L().length} application(s)</b><i><button class="btn sm" onclick="printLeaveReg()">🖨️ Print</button></i></div></div>`}
+function printMaster(){print(hdr('PERSONNEL MASTERLIST',E().length+' employee(s)')+`<table><tr><th>#</th><th>Name</th><th>Position</th><th>Salary grade / step</th><th>Status</th><th>Date hired</th></tr>
+  ${E().map((e,n)=>`<tr><td>${n+1}</td><td>${esc(fullName(e))}</td><td>${esc(e.position)}</td><td>${esc(e.salary)}</td><td>${esc(e.status)}</td><td>${e.hired||''}</td></tr>`).join('')}</table>`+sigs())}
+function printCredits(){print(hdr('LEAVE CREDITS','As of '+fmtDate(today()))+`<table><tr><th>#</th><th>Name</th><th>Position</th><th class="r">Vacation</th><th class="r">Sick</th><th class="r">Total</th></tr>
+  ${E().filter(e=>e.status==='Active').map((e,n)=>`<tr><td>${n+1}</td><td>${esc(fullName(e))}</td><td>${esc(e.position)}</td><td class="r">${fmt2(e.vl)}</td><td class="r">${fmt2(e.sl)}</td><td class="r">${fmt2(e.vl+e.sl)}</td></tr>`).join('')}</table>`+sigs())}
+function printLeaveReg(){print(hdr('LEAVE APPLICATIONS REGISTER',L().length+' application(s)')+`<table><tr><th>Date filed</th><th>Employee</th><th>Type of leave</th><th>Inclusive dates</th><th class="r">Days</th><th>Status</th></tr>
+  ${L().map(x=>`<tr><td>${x.filed}</td><td>${esc(x.name)}</td><td>${esc(x.type)}</td><td>${esc(x.inc)}</td><td class="r">${x.days}</td><td>${x.status}</td></tr>`).join('')}</table>`+sigs())}
+
+TMO.page({mod:'hr',title:'HR Files',tabs:[{id:'masterlist',label:'Personnel Masterlist',render:masterlist},{id:'credits',label:'Leave Credits',render:credits},{id:'apply',label:'Leave Application',render:application},{id:'print',label:'Print Data',print:true,render:printTab}]});
+TMO.bind(emps,leaves);
+</script></body></html>

@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TMO Finance · TMO Cuyo</title><meta name="theme-color" content="#050B2E">
+<link rel="stylesheet" href="shell.css">
+<style>.tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.tool{display:block;text-decoration:none;color:inherit;background:var(--card,#0B1240);border:1px solid var(--bd,rgba(255,255,255,.08));border-radius:16px;padding:18px;position:relative}
+.tool:hover:not(.off){border-color:var(--act,#3B4EF0);transform:translateY(-2px)}.tool.off{opacity:.55;cursor:default}
+.tool .ic{font-size:28px}.tool h3{margin:8px 0 4px;font-size:16px}.tool p{margin:0;color:var(--mu,#8A93C8);font-size:13px}
+.tool .bd{position:absolute;top:12px;right:12px;font-size:10px;font-weight:800;letter-spacing:.08em;background:rgba(255,255,255,.08);padding:2px 8px;border-radius:99px}</style></head><body>
+<script src="auth.js"></script>
+<script src="shell.js"></script>
+<script>
+const {esc}=TMO;
+/* Add finance tools here. href:null => shows as "Soon". */
+const TOOLS=[
+ {t:'Daily Abstract of Collection (MPOS)',d:'Print the folder labels for MPOS. Load the MPOS Excel export, pick the collector and period, and the invoice series, count and total fill in.',i:'🏷️',href:'mpos-labels.html'},
+ {t:'Receipt Labels',d:'Print receipt folder labels. Reads the iPorts PDF and fills in the SI series, invoices, total and period.',i:'🏷️',href:'dac-labels.html'},
+ {t:'Collection Reconciliation',d:'Reconcile money collected against remittances. Checks the iPorts PDF, DACC CSV and MPOS spreadsheet.',i:'⚖️',href:'collection-recon/index.html'},
+ {t:'Budget Monitoring',d:'Downloaded funds, liquidation, expense categories and reconciliation.',i:'💰',href:'budget.html'},
+ {t:'Purchase Requests',d:'PRs, annual plan and budget check (opens the daily office module).',i:'🛒',href:'pr.html'},
+ {t:'Terminal Fees & Dues',d:'Collections, port dues and billing.',i:'🧾',href:null},
+ {t:'Collection Reports',d:'Monthly and yearly collection summaries.',i:'📊',href:null}];
+function overview(el){
+  el.innerHTML=`<h2>TMO Finance</h2><div class="sub">Collections, budget and finance tools of the Terminal Management Office – Cuyo.</div>
+   <div class="tools">${TOOLS.filter(x=>!x.href||TMOAuth.canOpen(TMO.user,x.href)).map(x=>x.href?`<a class="tool" href="${x.href}"><div class="ic">${x.i}</div><h3>${esc(x.t)}</h3><p>${esc(x.d)}</p></a>`
+    :`<div class="tool off"><span class="bd">SOON</span><div class="ic">${x.i}</div><h3>${esc(x.t)}</h3><p>${esc(x.d)}</p></div>`).join('')}</div>`;
+}
+TMO.page({mod:'fin',title:'TMO Finance',tabs:[{id:'tools',label:'Finance Tools',render:overview}]});
+</script></body></html>

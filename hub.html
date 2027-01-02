@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Biyahe Admin Hub</title>
+<meta name="theme-color" content="#050B2E">
+<style>
+:root{
+  --bg:#050B2E; --panel:#0C1240; --panel2:#101850; --line:rgba(255,255,255,.08);
+  --text:#F1F5FF; --muted:#8E9AC9; --active:#3B4EF0;
+  --blue:#5B8CFF; --green:#2DD4A7; --pink:#F0568F; --yellow:#FBBF24;
+  --purple:#A78BFA; --teal:#2DD4D4; --orange:#FB923C; --cyan:#22D3EE;
+}
+*{box-sizing:border-box;margin:0}
+body{
+  font-family:-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--text); min-height:100vh;
+  background:radial-gradient(1200px 700px at 80% -10%, #0D1666 0%, transparent 60%), var(--bg);
+  display:flex;
+}
+a{color:inherit;text-decoration:none}
+
+/* ---------- sidebar ---------- */
+aside{
+  width:300px; flex:0 0 300px; height:100vh; position:sticky; top:0;
+  background:rgba(6,10,44,.85); border-right:1px solid var(--line);
+  display:flex; flex-direction:column; overflow-y:auto;
+}
+.brand{display:flex;gap:12px;align-items:center;padding:22px 22px 14px}
+.logo{
+  width:50px;height:50px;border-radius:50%;display:grid;place-items:center;font-size:26px;
+  background:linear-gradient(135deg,#0E7490,#083344);border:2px solid rgba(255,255,255,.25);
+}
+.brand b{display:block;font-size:17px}
+.brand small{color:var(--muted);font-size:12.5px}
+nav{padding:6px 14px;flex:1}
+.sec{font-size:11px;letter-spacing:.14em;color:#6E7AAE;padding:16px 10px 6px;text-transform:uppercase}
+nav a{
+  display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:14px;
+  font-weight:600;font-size:15px;color:#DDE3FF;margin-bottom:2px;transition:background .15s;
+}
+nav a:hover{background:rgba(255,255,255,.06)}
+nav a.on{background:var(--active);box-shadow:0 8px 24px rgba(59,78,240,.45);color:#fff}
+nav a .ic{width:24px;text-align:center;font-size:18px}
+nav a .soon{margin-left:auto;font-size:10px;letter-spacing:.08em;color:var(--muted);
+  border:1px solid var(--line);padding:2px 7px;border-radius:99px}
+.me{
+  display:flex;align-items:center;gap:12px;padding:16px 18px;border-top:1px solid var(--line);
+}
+.avatar{width:50px;height:50px;border-radius:50%;display:grid;place-items:center;
+  background:linear-gradient(135deg,#FFB454,#F0568F);font-weight:800;color:#1b1030;font-size:18px}
+.me .who{min-width:0;flex:1}
+.me .who b{display:block;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.me .who small{display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.me button{
+  width:44px;height:44px;border-radius:12px;border:0;cursor:pointer;
+  background:var(--panel2);color:#fff;font-size:18px;
+}
+
+/* ---------- main ---------- */
+main{flex:1;min-width:0;padding:28px 32px 60px;max-width:1500px}
+.welcome{
+  background:linear-gradient(135deg,rgba(255,255,255,.04),rgba(255,255,255,.015));
+  border:1px solid var(--line);border-left:5px solid var(--yellow);
+  border-radius:22px;padding:28px 34px;margin-bottom:26px;
+}
+.welcome h1{font-size:28px;letter-spacing:-.01em}
+.welcome p{color:#B7C0E8;margin-top:6px;font-size:16px}
+.stats{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.chip{font-size:12.5px;font-weight:700;padding:6px 12px;border-radius:99px;background:rgba(255,255,255,.06);
+  border:1px solid var(--line);color:#CFD7FF}
+.chip i{font-style:normal;color:var(--yellow)}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:18px}
+.card{
+  --c:var(--blue);
+  position:relative;display:flex;gap:16px;align-items:flex-start;
+  background:linear-gradient(160deg,var(--panel2),var(--panel));
+  border:1px solid var(--line);border-left:5px solid var(--c);
+  border-radius:20px;padding:22px 22px;min-height:112px;
+  transition:transform .15s, box-shadow .15s, border-color .15s;
+}
+.card:hover{transform:translateY(-3px);box-shadow:0 14px 34px rgba(0,0,0,.45);border-color:var(--c)}
+.card .ico{
+  flex:0 0 52px;height:52px;border-radius:14px;display:grid;place-items:center;font-size:25px;
+  background:color-mix(in srgb,var(--c) 18%, #0A0F3A);
+}
+.card h3{font-size:17px;line-height:1.25}
+.card p{color:var(--muted);font-size:14px;margin-top:6px;line-height:1.45}
+.card.disabled{opacity:.55;pointer-events:none}
+.badge{position:absolute;top:12px;right:14px;font-size:10px;letter-spacing:.08em;font-weight:800;
+  color:var(--muted);border:1px solid var(--line);padding:2px 8px;border-radius:99px}
+
+/* ---------- mobile ---------- */
+.topbar{display:none}
+@media (max-width:860px){
+  body{display:block}
+  .topbar{
+    display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:20;
+    padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;background:rgba(5,11,46,.92);
+    backdrop-filter:blur(8px);border-bottom:1px solid var(--line);
+  }
+  .topbar button{background:var(--panel2);border:0;color:#fff;font-size:20px;width:42px;height:42px;border-radius:12px}
+  aside{position:fixed;z-index:30;left:0;top:0;transform:translateX(-100%);transition:transform .25s;width:290px}
+  aside.open{transform:none;box-shadow:0 0 0 100vmax rgba(0,0,0,.6)}
+  main{padding:18px 14px 50px}
+  .welcome{padding:20px 20px}.welcome h1{font-size:22px}
+  .grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<div class="topbar"><button onclick="document.querySelector('aside').classList.toggle('open')" aria-label="Menu">☰</button><b>Biyahe Admin Hub</b></div>
+
+<aside>
+  <div class="brand">
+    <div class="logo">⛴️</div>
+    <div><b>Biyahe Admin Hub</b><small>Biyaheng Pantalan · Island Ferry</small></div>
+  </div>
+  <nav>
+    <a class="on" href="hub.html"><span class="ic">▦</span>Dashboard</a>
+    <div class="sec">Modules</div>
+    <a href="admin.html#panel-trips"><span class="ic">🗓️</span>Trips &amp; Schedule</a>
+    <a href="admin.html#panel-paste"><span class="ic">📋</span>Paste / Scan Schedule</a>
+    <a href="admin.html#panel-advisory"><span class="ic">📢</span>Port Advisory</a>
+    <a href="weather.html"><span class="ic">🌊</span>Weather Map</a>
+    <a href="index.html"><span class="ic">🧭</span>Passenger Board</a>
+    <a href="admin.html#panel-all"><span class="ic">📍</span>Live Vessel Tracking</a>
+    <a href="#" id="navOps"><span class="ic">☎️</span>Boat Operators</a>
+    <div class="sec">Account</div>
+    <a href="#"><span class="ic">👥</span>Manage Users<span class="soon">SOON</span></a>
+    <a href="#"><span class="ic">🕘</span>Activity Logs<span class="soon">SOON</span></a>
+  </nav>
+  <div class="me">
+    <div class="avatar" id="avatar">A</div>
+    <div class="who"><b id="who">Administrator</b><small>Port Operations</small></div>
+    <button title="Log out" onclick="logout()">⎋</button>
+  </div>
+</aside>
+
+<main>
+  <section class="welcome" style="border-left-color:var(--yellow)">
+    <h1>Welcome back, <span id="name">Administrator</span>!</h1>
+    <p>Here are the tools available for your account.</p>
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <section class="grid">
+    <a class="card" style="--c:var(--blue)" href="admin.html#panel-trips">
+      <div class="ico">🗓️</div><div><h3>Trips &amp; Schedule</h3><p>Add, edit and update ferry departures</p></div></a>
+    <a class="card" style="--c:var(--green)" href="admin.html#panel-paste">
+      <div class="ico">📋</div><div><h3>Paste / Scan Schedule</h3><p>Detect trips from a Facebook post or photo</p></div></a>
+    <a class="card" style="--c:var(--pink)" href="admin.html#panel-advisory">
+      <div class="ico">📢</div><div><h3>Port Advisory</h3><p>Suspensions &amp; push notifications</p></div></a>
+    <a class="card" style="--c:var(--yellow)" href="admin.html#panel-all">
+      <div class="ico">📍</div><div><h3>Live Vessel Tracking</h3><p>Boat locations reported by passengers</p></div></a>
+    <a class="card" style="--c:var(--purple)" href="weather.html">
+      <div class="ico">🌊</div><div><h3>Weather Map</h3><p>Wind, swell and sea conditions</p></div></a>
+    <a class="card" style="--c:var(--teal)" href="index.html">
+      <div class="ico">🧭</div><div><h3>Passenger Board</h3><p>See the app as passengers see it</p></div></a>
+    <a class="card" style="--c:var(--orange)" href="index.html#operators" id="cardOps">
+      <div class="ico">☎️</div><div><h3>Boat Operators</h3><p>Contact numbers &amp; Facebook pages</p></div></a>
+    <a class="card disabled" style="--c:var(--cyan)" href="#">
+      <span class="badge">SOON</span><div class="ico">✨</div><div><h3>AI Assistant</h3><p>AI helper for schedule posts</p></div></a>
+  </section>
+</main>
+
+<script>
+/* Reuses the admin unlock from admin.html (sessionStorage) — no PIN stored here.
+   Without it, admin links simply land on admin.html's own PIN gate. */
+const name = localStorage.getItem('adminName') || 'Administrator';
+document.getElementById('name').textContent = name;
+document.getElementById('who').textContent = name;
+document.getElementById('avatar').textContent = name.trim()[0].toUpperCase();
+
+function logout(){ sessionStorage.removeItem('adminUnlocked'); location.href = 'index.html'; }
+
+// Open the operators modal on the passenger board
+['cardOps','navOps'].forEach(id => document.getElementById(id).addEventListener('click', e => {
+  e.preventDefault(); location.href = 'index.html#operators';
+}));
+
+// Live summary chips from the same Firestore doc the board uses
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyA3ix9PAsO3HzCP6eMJiXpDCMaNH4RraVY", authDomain: "biyahe-e4f9f.firebaseapp.com",
+  projectId: "biyahe-e4f9f", appId: "1:422252815402:web:3aa2ad15743a4b71020f53"
+};
+function chips(items){
+  document.getElementById('stats').innerHTML = items.map(([l,v]) => `<span class="chip">${l} <i>${v}</i></span>`).join('');
+}
+const s1 = document.createElement('script'); s1.src = 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js';
+s1.onload = () => {
+  const s2 = document.createElement('script'); s2.src = 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js';
+  s2.onload = () => {
+    firebase.initializeApp(FIREBASE_CONFIG);
+    firebase.firestore().collection('board').doc('main').onSnapshot(snap => {
+      const d = snap.exists ? snap.data() : {};
+      const trips = d.trips || [], today = new Date().toLocaleDateString('en-CA');
+      const t = trips.filter(x => x.date === today);
+      chips([['Trips today', t.length], ['Delayed', t.filter(x=>x.status==='delayed').length],
+             ['Cancelled', t.filter(x=>x.status==='cancelled').length], ['Advisory', d.notice ? 'Active' : 'None']]);
+    });
+  };
+  document.head.appendChild(s2);
+};
+document.head.appendChild(s1);
+chips([['Status','Connecting…']]);
+</script>
+</body>
+</html>

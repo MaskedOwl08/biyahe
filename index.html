@@ -888,6 +888,9 @@ window.addEventListener('online', loadWeather);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
 setInterval(renderBoard, 60000);
 setInterval(loadWeather, 30 * 60 * 1000); // refresh every 30 min while app is open
+
+// Deep link from hub.html
+if (location.hash === '#operators') window.addEventListener('load', () => setTimeout(openSources, 300));
 </script>
 </body>
 </html>

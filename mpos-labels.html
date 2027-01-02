@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Daily Abstract of Collection (MPOS) · TMO Cuyo</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body.locked{visibility:hidden}.bar a.back{color:#FFC857;text-decoration:none;font-weight:700}@media print{.bar a.back{display:none}}</style>
+<style>
+  :root { --w: 215.9mm; --h: 165.1mm; --fs: 1; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; background: #ddd; }
+
+  /* ---- control bar (screen only) ---- */
+  .bar { position: sticky; top: 0; z-index: 5; background: #222; color: #fff; padding: 8px 14px; font-size: 13px;
+         display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .bar label { display: flex; align-items: center; gap: 4px; }
+  .bar input[type=number] { width: 64px; }
+  .bar button { padding: 5px 12px; cursor: pointer; }
+  .hint { width: 100%; color: #bbb; font-size: 12px; }
+
+  /* ---- label ---- */
+  .label { width: var(--w); height: var(--h); padding: .3in; background: #fff; margin: 16px auto;
+           box-shadow: 0 0 6px #666; page-break-after: always; break-after: page; overflow: hidden; }
+  .frame { height: 100%; border: 3px solid #000; padding: .2in .3in; display: flex; flex-direction: column; }
+  .org { text-align: center; border-bottom: 2px solid #000; padding-bottom: .09in; }
+  .org .l1 { font-size: calc(14pt * var(--fs)); font-weight: 700; letter-spacing: 1px; }
+  .org .l2 { font-size: calc(11pt * var(--fs)); margin-top: 2px; }
+  .title { text-align: center; font-size: calc(24pt * var(--fs)); font-weight: 800; line-height: 1.1; margin: .14in 0 .04in; }
+  .period { text-align: center; font-size: calc(20pt * var(--fs)); font-weight: 700; margin-bottom: .12in; }
+  table { width: 100%; border-collapse: collapse; font-size: calc(13pt * var(--fs)); }
+  td { padding: 5px 4px; vertical-align: top; border-bottom: 1px solid #999; }
+  td.k { width: 1.75in; font-weight: 700; }
+  td.v { font-weight: 600; }
+  .big { font-size: calc(15pt * var(--fs)); font-weight: 800; }
+  .foot { margin-top: auto; text-align: center; font-size: calc(10pt * var(--fs)); color: #333; }
+
+  /* editable fields: highlighted on screen only */
+  [contenteditable] { outline: none; min-width: 1in; display: inline-block; }
+  [contenteditable]:hover, [contenteditable]:focus { background: #fff6bf; }
+  [contenteditable]:empty::before { content: attr(data-ph); color: #aaa; font-weight: 400; }
+
+  #printArea { display:none; }
+  .frame { position:relative; }
+  .copytag { position:absolute; top:.07in; right:.1in; border:2px solid #000; padding:1px 9px; font-weight:800; font-size:calc(11pt * var(--fs)); background:#fff; }
+  .label.spacer .frame { visibility:hidden; }
+  @media print { #orig { display:none; } #printArea { display:block; } }
+  .label.cut { border-bottom: 1px dashed #888; }
+  .up { background:#eef6ff; border:1px dashed #4a90d9; padding:6px 10px; margin-bottom:6px; font-size:12px; border-radius:4px; }
+  .up .msg { margin-left:8px; color:#060; } .up .msg.err { color:#b00; }
+  .man { margin-top:6px; padding-top:6px; border-top:1px dashed #9bbbe0; display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .man input { padding:3px 5px; font-size:12px; }
+  .man .pre { width:80px; } .up select, .up button { font-size:12px; margin-right:4px; } .man .num { width:105px; } .man .cnt { width:60px; } .man .tot { width:105px; } .man .per { width:170px; }
+  @media print { .up { display:none; } }
+  @page { size: 215.9mm 330.2mm; margin: 0; }
+  @media print {
+    body { background: #fff; }
+    .bar { display: none; }
+    .label { margin: 0; box-shadow: none; }
+    [contenteditable]:hover, [contenteditable]:focus { background: none; }
+    [contenteditable]:empty::before { content: ""; }
+  }
+</style>
+</head>
+<body class="locked">
+<script src="auth.js"></script>
+<script>TMOAuth.session().then(function(s){if(TMOAuth.canOpen(s.profile))document.body.classList.remove("locked");else location.replace("tmo-hub.html")}).catch(function(){location.replace("login.html?next=mpos-labels.html")});</script>
+
+<div class="bar">
+  <a class="back" href="finance.html">← TMO Finance</a> <a class="back" href="tmo-hub.html" style="font-weight:400">Hub</a>
+  <label>Paper <select id="paper"><option value="folio">Folio / Long (8.5 x 13 in)</option><option value="a4">A4</option></select></label>
+  <label>Label width (mm) <input type="number" id="w" value="215.9" step="0.1"></label>
+  <label>Label height (mm) <input type="number" id="h" value="165.1" step="0.1"></label>
+  <label>Print layout <select id="lay"><option value="a4">2 labels per sheet (cut in half)</option><option value="one">1 label per page (paper = label size)</option></select></label>
+  <label>Copies: <label><input type="checkbox" class="cp" value="COA COPY" checked> COA</label> <label><input type="checkbox" class="cp" value="FINANCE COPY" checked> Finance</label> <label><input type="checkbox" class="cp" value="TMO COPY" checked> TMO</label></label>
+  <label>Order <select id="ord"><option value="copy">By copy (COA set, Finance set, TMO set)</option><option value="period">By period (all copies together)</option></select></label>
+  <label>Text size <input type="range" id="fs" min="0.6" max="1.4" step="0.05" value="1"></label>
+  <label>Month/Year <input type="text" id="my" value="DECEMBER" size="12"> <input type="number" id="yr" value="2026" style="width:70px"></label>
+  <button onclick="applyDates()">Update periods</button>
+  <button onclick="perSeries()" title="Makes one label for each invoice series (3409, 3410, 3411...) for the chosen period">One label per series</button>
+  <button onclick="window.print()">Print</button>
+  <div class="hint">Load the MPOS Excel export (Invoices-TP37-….xlsx) on the label. It opens on the <b>whole month</b> (1&ndash;31 or 1&ndash;30). Change the <b>Period</b> in the blue box only if you need 1&ndash;10, 11&ndash;20 or 21&ndash;end, and pick a <b>Collector</b> or <b>Series</b> if you want just one. Press Duplicate label for another period, or One label per series. Click any text on a label to edit it.</div>
+</div>
+
+<div id="orig">
+<!-- Label 1 -->
+<div class="label">
+  <div class="frame">
+    <div class="org">
+      <div class="l1">PHILIPPINE PORTS AUTHORITY</div>
+      <div class="l2" contenteditable="true">PMO Palawan &nbsp;|&nbsp; Port of Cuyo &nbsp;|&nbsp; TMO - Cuyo</div>
+    </div>
+    <div class="title" contenteditable="true">DAILY ABSTRACT OF COLLECTION<br>(MPOS)</div>
+    <div class="period" contenteditable="true" data-period="all">DECEMBER 1 &ndash; 10, 2026</div>
+    <table>
+      <tr><td class="k">Collection Type</td><td class="v" contenteditable="true">MPOS Collection</td></tr>
+      <tr><td class="k">Invoice Series</td><td class="v" contenteditable="true" data-ph="TP37-_____ to TP37-_____"></td></tr>
+      <tr><td class="k">No. of Invoices</td><td class="v" contenteditable="true" data-ph="____"></td></tr>
+      <tr><td class="k">Total Collection</td><td class="v big" contenteditable="true" data-ph="&#8369; ____________"></td></tr>
+    </table>
+    <div class="foot" contenteditable="true">Report generated &mdash; MPOS</div>
+  </div>
+</div>
+
+</div>
+<div id="printArea"></div>
+<style id="pagesize"></style>
+
+
+<script>
+  const root = document.documentElement.style;
+  const $ = id => document.getElementById(id);
+  function size() {
+    root.setProperty('--w', $('w').value + 'mm');
+    root.setProperty('--h', $('h').value + 'mm');
+    const a4 = $('lay').value === 'a4';
+    $('pagesize').textContent = a4 ? '@page{size:' + $('w').value + 'mm ' + (2*$('h').value) + 'mm;margin:0}'
+      : '@page{size:' + $('w').value + 'mm ' + $('h').value + 'mm;margin:0}';
+    const ls = [...document.querySelectorAll('#orig .label')];
+    ls.forEach((l,i)=>{
+      const second = i % 2 === 1;
+      l.style.breakAfter = (!a4 || second || i === ls.length-1) ? 'page' : 'auto';
+      l.classList.toggle('cut', a4 && !second && i !== ls.length-1);
+    });
+  }
+  $('w').oninput = $('h').oninput = $('lay').onchange = size;
+  $('paper').onchange = () => { const f = $('paper').value === 'folio'; $('w').value = f ? 215.9 : 210; $('h').value = f ? 165.1 : 148.5; size(); };
+  // ---- print copies (COA / Finance / TMO) built at print time ----
+  function buildPrint(){
+    const pa=$('printArea'); pa.innerHTML='';
+    let copies=[...document.querySelectorAll('.cp:checked')].map(c=>c.value); if(!copies.length) copies=[''];
+    const ls=[...document.querySelectorAll('#orig .label')], two=$('lay').value==='a4', seq=[];
+    if($('ord').value==='copy' && ls.length>1) copies.forEach(c=>{ ls.forEach(l=>seq.push([l,c])); if(two && ls.length%2) seq.push([null,'']); });
+    else ls.forEach(l=>copies.forEach(c=>seq.push([l,c])));
+    seq.forEach(([l,c],i)=>{
+      const n = l ? l.cloneNode(true) : document.createElement('div');
+      if(l){ n.querySelector('.up')?.remove(); n.classList.remove('cut'); n.querySelectorAll('[contenteditable]').forEach(e=>e.removeAttribute('contenteditable')); }
+      else { n.className='label spacer'; n.innerHTML='<div class="frame"></div>'; }
+      if(c){ const t=document.createElement('div'); t.className='copytag'; t.textContent=c; n.querySelector('.frame').appendChild(t); }
+      const second=i%2===1, last=i===seq.length-1;
+      n.style.breakAfter=(!two||second||last)?'page':'auto';
+      if(two && !second && !last) n.classList.add('cut');
+      pa.appendChild(n);
+    });
+  }
+  window.addEventListener('beforeprint',buildPrint);
+  window.addEventListener('afterprint',()=>{$('printArea').innerHTML='';});
+  $('fs').oninput = () => root.setProperty('--fs', $('fs').value);
+  const MN=['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'];
+  const PERIODS=[['1','1 - 10'],['2','11 - 20'],['3','21 - end of month'],['all','Whole month'],['custom','Custom (whole file / typed)']];
+  function periodOf(key){
+    const m=$('my').value.trim().toUpperCase(), y=+$('yr').value, mi=MN.indexOf(m);
+    const last = mi>=0 && y ? new Date(y,mi+1,0).getDate() : 31;
+    const r={1:'1 \u2013 10',2:'11 \u2013 20',3:'21 \u2013 '+last,all:'1 \u2013 '+last};
+    return m+' '+r[key]+', '+y;
+  }
+  function setPeriod(label,key){ if(key==='custom'){label.querySelector('.period').dataset.period='custom';return} const p=label.querySelector('.period'); p.dataset.period=key; p.textContent=periodOf(key); const sel=label.querySelector('.pk'); if(sel) sel.value=key; }
+  function applyDates() {   // "Update periods": re-apply month/year to every label, keeping each label's chosen period
+    document.querySelectorAll('#orig .label').forEach(l=>{ const p=l.querySelector('.period'); if(p.dataset.period!=='custom') setPeriod(l,p.dataset.period||'1'); });
+  }
+  (function(){ const d=new Date(); $('my').value=MN[d.getMonth()]; $('yr').value=d.getFullYear();
+    document.querySelectorAll('.foot').forEach(f=>{f.innerHTML='Report generated '+(d.getMonth()+1)+'/'+d.getDate()+'/'+d.getFullYear()+' &mdash; MPOS'}); applyDates(); })();
+  size();
+
+  // ---- MPOS Excel: fills invoice series, count, total from the MPOS invoice export ----
+  let MP=null;   // {file, rows}
+  const peso=n=>'\u20B1 '+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  function loadXlsx(){ return window.XLSX?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement('script');s.src='collection-recon/vendor/xlsx.mini.min.js';s.onload=res;s.onerror=()=>rej(new Error('Could not load the Excel reader'));document.head.appendChild(s)}); }
+  async function readMpos(file){
+    await loadXlsx(); const K=await import('./collection-recon/compare.js');
+    const wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:true}); const ws=wb.Sheets[wb.SheetNames[0]];
+    const rows=K.parseMpos(XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:''}));
+    if(!rows.length) throw new Error('No invoices found in this file');
+    return rows;
+  }
+  function rangeOf(label){
+    const key=label.querySelector('.period').dataset.period||'1';
+    if(key==='custom') return null;
+    const mi=MN.indexOf($('my').value.trim().toUpperCase()), y=+$('yr').value; if(mi<0||!y) return null;
+    const last=new Date(y,mi+1,0).getDate(), p2=n=>String(n).padStart(2,'0'), ym=y+'-'+p2(mi+1)+'-';
+    const r={1:[1,10],2:[11,20],3:[21,last],all:[1,last]}[key]; return [ym+p2(r[0]),ym+p2(r[1])];
+  }
+  function fillFromMpos(label){
+    const msg=label.querySelector('.msg'); if(!MP) return;
+    const user=label.querySelector('.uk').value, ser0=label.querySelector('.sk').value, rg=rangeOf(label);
+    const rows=MP.rows.filter(r=>(!user||r.user===user)&&(!ser0||r.inv.startsWith(ser0))&&(!rg||(r.day>=rg[0]&&r.day<=rg[1])));
+    const cells=label.querySelectorAll('td.v');
+    if(!rows.length){ cells[1].textContent=''; cells[2].textContent='0'; cells[3].textContent=peso(0); msg.className='msg err'; msg.textContent='No MPOS invoices for this period / collector / series'; return; }
+    const ser={}; rows.forEach(r=>{const m=r.inv.match(/^(.*?)(\d+)$/); const k=m?m[1]:r.inv, n=m?parseInt(m[2],10):0; const e=ser[k]||(ser[k]={min:n,max:n,f:r.inv,l:r.inv}); if(n<e.min){e.min=n;e.f=r.inv} if(n>e.max){e.max=n;e.l=r.inv}});
+    const keys=Object.keys(ser).sort();
+    cells[1].textContent=keys.length===1?(ser[keys[0]].f===ser[keys[0]].l?ser[keys[0]].f:ser[keys[0]].f+' to '+ser[keys[0]].l):keys.length+' series: '+keys.map(k=>k.replace(/-$/,'')).join(', ');
+    label.querySelectorAll('.brk').forEach(x=>x.remove());
+    if(keys.length>1){
+      const by={}; rows.forEach(r=>{const k=seriesOf(r.inv);(by[k]=by[k]||{n:0,t:0}); by[k].n++; by[k].t+=r.gross});
+      const th='style="border:1px solid #000;padding:3px 8px;text-align:left;font-size:.78em"', td='style="border:1px solid #000;padding:3px 8px;font-size:.78em', num=td+';text-align:right"', txt=td+'"';
+      const body=keys.map(k=>'<tr><td '+txt+'>'+k.replace(/-$/,'')+'</td><td '+txt+'>'+ser[k].f+'</td><td '+txt+'>'+ser[k].l+'</td><td '+num+'>'+by[k].n.toLocaleString('en-US')+'</td><td '+num+'>'+peso(by[k].t)+'</td></tr>').join('');
+      const tot='<tr style="font-weight:700"><td '+txt+' colspan="3">TOTAL</td><td '+num+'>'+rows.length.toLocaleString('en-US')+'</td><td '+num+'>'+peso(rows.reduce((a,r)=>a+r.gross,0))+'</td></tr>';
+      const t=document.createElement('table'); t.className='brk'; t.style.cssText='border-collapse:collapse;margin:10px auto 0;width:96%';
+      t.innerHTML='<tr><th '+th+'>Series</th><th '+th+'>From</th><th '+th+'>To</th><th '+th+' style="text-align:right">Invoices</th><th '+th+'>Amount</th></tr>'+body+tot;
+      label.querySelector('table').after(t);
+    }
+    cells[2].textContent=rows.length.toLocaleString('en-US');
+    cells[3].textContent=peso(rows.reduce((a,r)=>a+r.gross,0));
+    cells[0].textContent='MPOS Collection'+(ser0?' \u2013 '+ser0.replace(/-$/,''):'')+(user?' \u2013 '+user:'');
+    msg.className='msg'; msg.textContent='Done: '+rows.length+' invoices'+(rg?' ('+rg[0]+' to '+rg[1]+')':'');
+  }
+  const _setPeriod=setPeriod; setPeriod=function(l,k){ _setPeriod(l,k); if(MP&&l.querySelector('.uk')) fillFromMpos(l); };
+  const seriesOf=inv=>{const m=inv.match(/^(.*-)\d+$/);return m?m[1]:''};
+  function refreshUsers(){ const us=[...new Set(MP.rows.map(r=>r.user).filter(Boolean))].sort(), ss=[...new Set(MP.rows.map(r=>seriesOf(r.inv)).filter(Boolean))].sort();
+    document.querySelectorAll('#orig .label .sk').forEach(sel=>{const cur=sel.value; sel.innerHTML='<option value="">All series</option>'+ss.map(u=>'<option value="'+u+'">'+u.replace(/-$/,'')+'</option>').join(''); sel.value=ss.includes(cur)?cur:'';});
+    document.querySelectorAll('#orig .label .uk').forEach(sel=>{const cur=sel.value; sel.innerHTML='<option value="">All collectors</option>'+us.map(u=>'<option>'+u+'</option>').join(''); sel.value=us.includes(cur)?cur:'';}); }
+  function perSeries(){
+    if(!MP){alert('Load the MPOS Excel file on the label first.');return}
+    const ss=[...new Set(MP.rows.map(r=>seriesOf(r.inv)).filter(Boolean))].sort();
+    [...document.querySelectorAll('#orig .label')].slice(1).forEach(l=>l.remove());   // start clean: exactly one label per series
+    const first=document.querySelector('#orig .label'); first.querySelector('.sk').value=ss[0]; fillFromMpos(first);
+    let last=first;
+    ss.slice(1).forEach(sv=>{ last.querySelector('.dup').click(); const n=last.nextElementSibling; n.querySelector('.uk').value=first.querySelector('.uk').value; n.querySelector('.sk').value=sv; fillFromMpos(n); last=n; });
+    size();
+  }
+  async function loadMposFile(file,label){
+    const msg=label.querySelector('.msg'); msg.className='msg'; msg.textContent='Reading...';
+    try{ MP={file:file.name,rows:await readMpos(file)};
+      // use the month found in the file (most invoices), so the labels never point at the wrong month
+      const cnt={}; MP.rows.forEach(r=>{const k=r.day.slice(0,7); cnt[k]=(cnt[k]||0)+1});
+      const top=Object.entries(cnt).sort((x,y)=>y[1]-x[1])[0];
+      if(top){ const [yy,mm]=top[0].split('-'); $('my').value=MN[+mm-1]; $('yr').value=+yy; applyDates(); }
+      refreshUsers(); document.querySelectorAll('#orig .label').forEach(l=>{ if(l.querySelector('.uk')) fillFromMpos(l); }); perSeries(); }
+    catch(err){ msg.className='msg err'; msg.textContent=err.message; }
+  }
+
+  function initLabel(label){
+    const up=document.createElement('div'); up.className='up';
+    up.innerHTML='MPOS Excel: <input type="file" accept=".xlsx,.xls"> <button type="button" class="dup">Duplicate label</button> <button type="button" class="del">Remove label</button> &nbsp; Collector: <select class="uk"><option value="">All collectors</option></select> &nbsp; Series: <select class="sk"><option value="">All series</option></select> &nbsp; Period: <select class="pk">'+PERIODS.map(p=>'<option value="'+p[0]+'">'+p[1]+'</option>').join('')+'</select> <span class="msg"></span>';
+    label.insertBefore(up,label.firstChild);
+    const msg=up.querySelector('.msg');
+    up.querySelector('.pk').value=label.querySelector('.period').dataset.period||'1';
+    up.querySelector('.pk').onchange=e=>setPeriod(label,e.target.value);
+    // ---- manual encoding ----
+    const man=document.createElement('div'); man.className='man';
+    man.innerHTML='<b>Manual:</b> Invoice <input class="pre" value="" title="Prefix, e.g. TP37-"> from <input class="num f" placeholder="1" inputmode="numeric"> to <input class="num t" placeholder="14064" inputmode="numeric"> Invoices <input class="cnt c" placeholder="auto" inputmode="numeric"> Total \u20B1 <input class="tot m" placeholder="0.00" inputmode="decimal"> Period <input class="per d" placeholder="or type a period"> <button type="button">Apply</button>';
+    up.appendChild(man);
+    up.querySelector('.dup').onclick=()=>{
+      const c=label.cloneNode(true); c.querySelector('.up').remove(); label.after(c); initLabel(c); size();
+    };
+    up.querySelector('.del').onclick=()=>{
+      if(document.querySelectorAll('#orig .label').length>1 && confirm('Remove this label?')) { label.remove(); size(); }
+    };
+    man.querySelector('button').onclick=()=>{
+      const q=c=>{const e=man.querySelector(c);return e?e.value.trim():''};
+      const pre=q('.pre:not(.pp)'), f=q('.f').replace(/\D/g,''), t=q('.t').replace(/\D/g,'');
+      const cells=label.querySelectorAll('td.v:not(.padv)');
+      const pf=q('.pf').replace(/\D/g,''), pt=q('.pt').replace(/\D/g,'');
+      if(pf||pt){ const w=Math.max(12,pf.length,pt.length), pp=q('.pp'), pd=n=>n?n.padStart(w,'0'):''; label.querySelector('.padv').textContent=pp+pd(pf)+(pf&&pt?' to ':'')+(pt?pp+pd(pt):''); }
+      if(f||t){
+        const w=Math.max(f.length,t.length), pad=n=>n?n.padStart(w,'0'):'';
+        cells[1].textContent=pre+pad(f)+(f&&t?' to ':'')+(t?pre+pad(t):'');
+        let c=q('.c').replace(/\D/g,'');
+        if(!c&&f&&t&&Number(t)>=Number(f)) c=String(Number(t)-Number(f)+1);
+        if(c) cells[2].textContent=c;
+      } else if(q('.c')) cells[2].textContent=q('.c');
+      const m=q('.m').replace(/,/g,'');
+      if(m){ const n=Number(m); if(isNaN(n)){msg.className='msg err';msg.textContent='Total is not a number';return;}
+        cells[3].textContent='\u20B1 '+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+      if(q('.d')){ const pe=label.querySelector('.period'); pe.textContent=q('.d').toUpperCase(); pe.dataset.period='custom'; const pk=label.querySelector('.pk'); if(pk) pk.value='custom'; }
+      msg.className='msg'; msg.textContent='Applied';
+    };
+    up.querySelector('.uk').onchange=up.querySelector('.sk').onchange=()=>fillFromMpos(label);
+    up.querySelector('input[type=file]').onchange=e=>{ const f=e.target.files[0]; if(f) loadMposFile(f,label); };
+    if(MP) refreshUsers();
+  }
+  document.querySelectorAll('#orig .label').forEach(initLabel);
+  size();
+</script>
+</body>
+</html>

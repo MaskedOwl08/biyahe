@@ -1,0 +1,33 @@
+// SUGGESTED Firestore rules for the TMO Cuyo hub. Review before pasting into Firebase console -> Firestore -> Rules.
+// They KEEP the ferry board behaving as it does today (public read/write on board/main, because passengers report boardings),
+// and lock everything under office/* and users/* to signed-in staff.
+// Roles are stored in users/{uid}.role : admin | staff | viewer | pending. Only an admin can change roles (set the first admin in the console).
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function profile()  { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function hasProfile() { return signedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
+    function role()     { return hasProfile() ? profile().role : 'none'; }
+    function isAdmin()  { return role() == 'admin'; }
+    function canWrite() { return role() in ['admin', 'staff']; }
+    function canRead()  { return role() in ['admin', 'staff', 'viewer']; }
+
+    // Existing ferry board (unchanged behaviour: public).
+    match /board/{doc} { allow read, write: if true; }
+
+    // Office records (purchase requests, HR, supply, budget).
+    match /office/{doc} {
+      allow read:  if canRead();
+      allow write: if canWrite();
+    }
+
+    // Staff profiles. A new user may create ONLY their own profile, and only as 'pending'.
+    match /users/{uid} {
+      allow read:   if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && request.auth.uid == uid && request.resource.data.role == 'pending';
+      allow update, delete: if isAdmin();
+    }
+  }
+}
