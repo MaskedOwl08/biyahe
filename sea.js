@@ -64,7 +64,7 @@ html[data-theme=light] .tabs button{color:#2c3c66}
 html[data-theme=light] .welcome{background:rgba(255,255,255,.72)}html[data-theme=light] .welcome p{color:#3a4a70}
 html[data-theme=light] .chip{background:rgba(16,40,80,.07);color:#1f2f58}
 html[data-theme=light] aside,html[data-theme=light] .rail,html[data-theme=light] .menu{--text:#F1F5FF;--tx:#F1F5FF;--muted:#9aa6d8;--mu:#9aa6d8;--line:rgba(255,255,255,.1)}
-html[data-theme=light] .k,html[data-theme=light] .card{background:rgba(255,255,255,.86)}
+html[data-theme=light] .k,html[data-theme=light] a.card{background:rgba(255,255,255,.86)}
 html[data-theme=light] .k small{color:#2c3c66}
 html[data-theme=light] aside,html[data-theme=light] .rail,html[data-theme=light] .menu{color:#F1F5FF}
 html[data-theme=light] .k .ic{background:rgba(16,40,80,.07)}
@@ -88,4 +88,67 @@ html[data-theme=light] .sync{color:#3a4a70}`;
   const sync=()=>{const n=root.getAttribute('data-theme')==='dark';btn.title=n?'Switch to day (light mode)':'Switch to night (dark mode)'};
   btn.onclick=()=>{const n=root.getAttribute('data-theme')==='dark'?'light':'dark';root.setAttribute('data-theme',n);try{localStorage.setItem('tmo_theme',n)}catch(e){}sync()};
   sync();root.appendChild(btn);
+
+  /* ================= SEASONS (just for fun): Normal / Summer / Rainy / Christmas. Saved in localStorage "tmo_season". ================= */
+  let se='none';try{se=localStorage.getItem('tmo_season')||'none'}catch(e){}
+  const SEASONS=[['none','Normal','M4 12h16'],['summer','Summer (dry season)',''],['rain','Rainy season (habagat)',''],['xmas','Christmas (Paskuhan)','']];
+  const scss=`#seaFx{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+#seaFx .sun{position:absolute;right:-8vmax;top:-10vmax;width:46vmax;height:46vmax;border-radius:50%;background:radial-gradient(circle,rgba(255,244,190,.95) 0,rgba(255,220,120,.5) 22%,rgba(255,190,80,.16) 45%,transparent 68%);animation:seaSun 7s ease-in-out infinite alternate}
+#seaFx .rays{position:absolute;right:-22vmax;top:-26vmax;width:70vmax;height:70vmax;background:repeating-conic-gradient(from 0deg,rgba(255,240,170,.16) 0 6deg,transparent 6deg 18deg);border-radius:50%;animation:seaRays 90s linear infinite;-webkit-mask:radial-gradient(circle,#000 0,transparent 62%);mask:radial-gradient(circle,#000 0,transparent 62%)}
+#seaFx .warm{position:absolute;inset:0;background:linear-gradient(180deg,rgba(255,196,90,.16),rgba(255,160,60,.05))}
+#seaFx .dim{position:absolute;inset:0;background:rgba(40,56,84,.42)}
+#seaFx .rd{position:absolute;top:-12vh;width:1.5px;height:9vh;background:linear-gradient(180deg,rgba(210,230,255,0),rgba(210,230,255,.7));animation:seaRain .75s linear infinite}
+#seaFx .fl{position:absolute;inset:0;background:#dfe9ff;opacity:0;animation:seaFlash 11s linear infinite}
+#seaFx .xl{position:absolute;left:0;right:0;top:0;height:40px;background:none}
+#seaFx .wire{position:absolute;left:-2%;right:-2%;top:-14px;height:34px;border-bottom:2px solid rgba(20,20,20,.55);border-radius:0 0 50% 50%/0 0 100% 100%}
+#seaFx .bulb{position:absolute;width:9px;height:13px;border-radius:50% 50% 55% 55%;background:var(--c);box-shadow:0 0 8px 3px var(--c);animation:seaBulb 1.6s ease-in-out infinite}
+#seaFx .bulb:before{content:"";position:absolute;left:2px;top:-4px;width:5px;height:4px;background:#222;border-radius:1px}
+#seaFx .tw{position:absolute;width:4px;height:4px;border-radius:50%;background:#fff;box-shadow:0 0 7px 2px rgba(255,255,255,.8);animation:seaSpark 6s linear infinite}
+#seaFx .parol{position:absolute;top:0;width:54px;height:92px;transform-origin:50% 0;animation:seaSwing 4.5s ease-in-out infinite}
+#seaFx .parol svg{width:100%;height:100%;filter:drop-shadow(0 0 10px var(--c))}
+#seaFx.front{z-index:55}
+@keyframes seaSun{from{transform:scale(.95);opacity:.85}to{transform:scale(1.08);opacity:1}}
+@keyframes seaRays{to{transform:rotate(360deg)}}
+@keyframes seaRain{to{transform:translate(-3vh,118vh)}}
+@keyframes seaFlash{0%,92%,100%{opacity:0}93%{opacity:.6}94%{opacity:.05}95%{opacity:.5}97%{opacity:0}}
+@keyframes seaBulb{0%,100%{opacity:1}50%{opacity:.35}}
+@keyframes seaSpark{0%{transform:translateY(-4vh);opacity:0}10%{opacity:1}100%{transform:translateY(104vh) translateX(30px);opacity:0}}
+@keyframes seaSwing{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
+@media(prefers-reduced-motion:reduce){#seaFx *{animation:none!important}}
+@media print{#seaFx{display:none!important}}
+#tmoSeason{position:fixed;right:62px;bottom:14px;z-index:60;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.28);background:rgba(8,14,50,.72);color:#fff;display:grid;place-items:center;cursor:pointer;backdrop-filter:blur(6px);padding:0;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+#tmoSeason:hover{transform:scale(1.08)}#tmoSeason svg{width:19px;height:19px}
+[data-theme=light] #tmoSeason{background:rgba(255,255,255,.85);color:#15305a;border-color:rgba(20,48,90,.25)}
+#tmoSeasonMenu{position:fixed;right:16px;bottom:60px;z-index:61;min-width:210px;padding:6px;border-radius:14px;background:rgba(8,14,50,.95);border:1px solid rgba(255,255,255,.18);box-shadow:0 10px 30px rgba(0,0,0,.45);display:none}
+#tmoSeasonMenu.on{display:block}
+#tmoSeasonMenu button{display:flex;width:100%;align-items:center;gap:10px;padding:9px 12px;border:0;border-radius:9px;background:none;color:#eef2ff;font-weight:600;font-size:13.5px;font-family:inherit;cursor:pointer;text-align:left}
+#tmoSeasonMenu button:hover{background:rgba(255,255,255,.1)}#tmoSeasonMenu button.on{background:#3B4EF0;color:#fff}
+[data-theme=light] #tmoSeasonMenu{background:rgba(255,255,255,.97);border-color:rgba(20,48,90,.2)}[data-theme=light] #tmoSeasonMenu button{color:#10203c}[data-theme=light] #tmoSeasonMenu button:hover{background:rgba(16,40,80,.08)}[data-theme=light] #tmoSeasonMenu button.on{color:#fff}`;
+  const sst=document.createElement('style');sst.textContent=scss;document.head.appendChild(sst);
+  const fx=document.createElement('div');fx.id='seaFx';root.appendChild(fx);
+  let sd=11;const r2=()=>(sd=(sd*16807)%2147483647)/2147483647;
+  function build(){
+    fx.className='';fx.innerHTML='';
+    if(se==='summer')fx.innerHTML='<div class="warm"></div><div class="rays"></div><div class="sun"></div>';
+    else if(se==='rain'){let h='<div class="dim"></div><div class="fl"></div>';for(let i=0;i<70;i++)h+=`<i class="rd" style="left:${(r2()*108).toFixed(1)}%;animation-delay:${(-r2()*1.2).toFixed(2)}s;animation-duration:${(.55+r2()*.5).toFixed(2)}s;opacity:${(.35+r2()*.5).toFixed(2)}"></i>`;fx.innerHTML=h}
+    else if(se==='xmas'){
+      fx.className='front';const C=['#ff3b3b','#ffd23b','#3dd96b','#3b9bff','#ff7ad9'];let h='<div class="wire"></div>';
+      for(let i=0;i<34;i++){const x=i*3.1+1,y=Math.sin(i/33*Math.PI)*26-8;h+=`<i class="bulb" style="--c:${C[i%5]};left:${x}%;top:${y+14}px;animation-delay:${(i%5)*.3}s"></i>`}
+      const star=c=>`<svg viewBox="0 0 60 100"><line x1="30" y1="0" x2="30" y2="14" stroke="#ddd" stroke-width="1.5"/><path d="M30 14 L36 30 L54 24 L42 38 L56 52 L38 50 L34 70 L30 56 L26 70 L22 50 L4 52 L18 38 L6 24 L24 30Z" fill="${c}" stroke="#fff3" stroke-width="1"/><path d="M26 70 L22 92 M30 72 L30 98 M34 70 L38 92" stroke="${c}" stroke-width="2.5" stroke-linecap="round"/><circle cx="30" cy="40" r="7" fill="#fff8" /></svg>`;
+      h+=`<div class="parol" style="right:70px;--c:#ffbe2e;animation-delay:-1s">${star('#ffbe2e')}</div><div class="parol" style="right:16px;top:6px;width:42px;height:72px;--c:#ff4d6d;animation-delay:-3s">${star('#ff4d6d')}</div>`;
+      fx.innerHTML=h;
+      const bg=document.createElement('div');bg.style.cssText='position:fixed;inset:0;z-index:-1;pointer-events:none';
+      let t='';for(let i=0;i<26;i++)t+=`<i class="tw" style="left:${(r2()*100).toFixed(1)}%;animation-delay:${(-r2()*6).toFixed(1)}s;animation-duration:${(5+r2()*5).toFixed(1)}s"></i>`;
+      bg.innerHTML=t;bg.className='xbg';fx.appendChild(bg)}
+    document.querySelectorAll('#tmoSeasonMenu button').forEach(b=>b.classList.toggle('on',b.dataset.k===se));
+  }
+  const sb=document.createElement('button');sb.id='tmoSeason';sb.type='button';sb.title='Change the season';
+  sb.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>';
+  const sm=document.createElement('div');sm.id='tmoSeasonMenu';
+  const ICO={none:'🌤️',summer:'☀️',rain:'🌧️',xmas:'🎄'};
+  sm.innerHTML=SEASONS.map(x=>`<button type="button" data-k="${x[0]}"><span>${ICO[x[0]]}</span>${x[1]}</button>`).join('');
+  sm.onclick=e=>{const b=e.target.closest('button');if(!b)return;se=b.dataset.k;try{localStorage.setItem('tmo_season',se)}catch(x){}build();sm.classList.remove('on')};
+  sb.onclick=e=>{e.stopPropagation();sm.classList.toggle('on')};
+  document.addEventListener('click',e=>{if(!sm.contains(e.target))sm.classList.remove('on')});
+  root.appendChild(sb);root.appendChild(sm);build();
 })();
