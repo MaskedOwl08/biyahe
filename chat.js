@@ -111,13 +111,13 @@
     const items=[{room:'all',name:'Office (everyone)',group:true}].concat(people.map(p=>({room:p.room,name:p.name,key:p.username,online:p.online})));
     const f=filt.toLowerCase();
     items.sort((a,b)=>((last[b.room]||{}).ts||0)-((last[a.room]||{}).ts||0)||a.name.localeCompare(b.name));
-    const shown=items.filter(x=>!f||x.name.toLowerCase().includes(f));
+    const shown=items.filter(x=>f?x.name.toLowerCase().includes(f):(x.group||last[x.room]));   // people you have not talked to only appear when you search or when they are online
     const act=online();
     box.innerHTML=`<div class="hd"><h3>Chats</h3><button class="ib" id="cX" title="Close">&times;</button></div>
      <input class="srch" id="cS" placeholder="Search people" value="${esc(filt)}">
      <div class="sec"><u></u>Online now · ${act.length}</div>${act.length?`<div class="act">${act.map(p=>`<button data-r="${esc(p.room)}" title="${esc(p.name)}">${av(p.name,p.username,true)}<span class="t">${esc(p.name.split(' ')[0])}</span></button>`).join('')}</div>`:'<div class="none">Nobody else is online right now</div>'}<div class="sec lite">All chats</div>
      <div class="lst">${shown.map(x=>{const l=last[x.room],un=unread[x.room];const pre=l?((l.mine?'You: ':(x.group?(((people.find(p=>p.username===l.sender)||{}).name||l.sender).split(' ')[0]+': '):''))+l.body):(x.group?'Say hello to everyone':'Start a conversation');
-      return `<button class="it${un?' un':''}" data-r="${esc(x.room)}">${x.group?grp():av(x.name,x.key,x.online)}<span class="tx"><b>${esc(x.name)}</b><small>${esc(pre)}</small></span><span class="r">${l?when(l.ts):''}${un?'<span class="dot"></span>':''}</span></button>`}).join('')||'<div class="emp">No one found.</div>'}</div>`;
+      return `<button class="it${un?' un':''}" data-r="${esc(x.room)}">${x.group?grp():av(x.name,x.key,x.online)}<span class="tx"><b>${esc(x.name)}</b><small>${esc(pre)}</small></span><span class="r">${l?when(l.ts):''}${un?'<span class="dot"></span>':''}</span></button>`}).join('')||'<div class="emp">No one found.</div>'}${f?'':'<div class="none" style="padding-top:10px">To start a new chat, search a name or tap someone who is online.</div>'}</div>`;
     $('cX').onclick=closeAll;
     const s=$('cS');s.oninput=()=>{filt=s.value;const pos=s.selectionStart;listView();const n=$('cS');n.focus();n.setSelectionRange(pos,pos)};
     box.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>openRoom(b.dataset.r));
