@@ -36,6 +36,9 @@
 #tmoChat .act{display:flex;gap:14px;padding:6px 14px 10px;overflow-x:auto;scrollbar-width:none}
 #tmoChat .act button{flex:0 0 auto;width:58px;border:0;background:none;color:inherit;cursor:pointer;text-align:center;font:600 11px -apple-system,"Segoe UI",sans-serif;padding:0}
 #tmoChat .act button span.t{display:block;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#tmoChat .sec{display:flex;align-items:center;gap:7px;padding:4px 14px 2px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;opacity:.85}
+#tmoChat .sec u{width:9px;height:9px;border-radius:50%;background:#31d66b;box-shadow:0 0 6px #31d66b}#tmoChat .sec.lite{opacity:.55;padding-top:6px}
+#tmoChat .none{padding:4px 14px 8px;font-size:13px;opacity:.6}
 #tmoChat .lst{flex:1;overflow-y:auto}
 #tmoChat .it{display:flex;align-items:center;gap:11px;padding:8px 14px;cursor:pointer;width:100%;border:0;background:none;color:inherit;text-align:left;font-family:inherit}
 #tmoChat .it:hover{background:rgba(255,255,255,.07)}
@@ -112,7 +115,7 @@
     const act=online();
     box.innerHTML=`<div class="hd"><h3>Chats</h3><button class="ib" id="cX" title="Close">&times;</button></div>
      <input class="srch" id="cS" placeholder="Search people" value="${esc(filt)}">
-     ${act.length?`<div class="act">${act.map(p=>`<button data-r="${esc(p.room)}">${av(p.name,p.username,true)}<span class="t">${esc(p.name.split(' ')[0])}</span></button>`).join('')}</div>`:''}
+     <div class="sec"><u></u>Online now · ${act.length}</div>${act.length?`<div class="act">${act.map(p=>`<button data-r="${esc(p.room)}" title="${esc(p.name)}">${av(p.name,p.username,true)}<span class="t">${esc(p.name.split(' ')[0])}</span></button>`).join('')}</div>`:'<div class="none">Nobody else is online right now</div>'}<div class="sec lite">All chats</div>
      <div class="lst">${shown.map(x=>{const l=last[x.room],un=unread[x.room];const pre=l?((l.mine?'You: ':(x.group?(((people.find(p=>p.username===l.sender)||{}).name||l.sender).split(' ')[0]+': '):''))+l.body):(x.group?'Say hello to everyone':'Start a conversation');
       return `<button class="it${un?' un':''}" data-r="${esc(x.room)}">${x.group?grp():av(x.name,x.key,x.online)}<span class="tx"><b>${esc(x.name)}</b><small>${esc(pre)}</small></span><span class="r">${l?when(l.ts):''}${un?'<span class="dot"></span>':''}</span></button>`}).join('')||'<div class="emp">No one found.</div>'}</div>`;
     $('cX').onclick=closeAll;
