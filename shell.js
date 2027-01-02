@@ -1,5 +1,6 @@
 /* TMO Cuyo shared module shell: icon rail, header, tabs, storage (Firestore + offline fallback), print, modal */
 (function(){const x=document.createElement('script');x.src='sea.js';document.head.appendChild(x)})();
+(function(){const x=document.createElement('script');x.src='chat.js';document.head.appendChild(x)})();
 (function(){if(!document.querySelector('link[rel~=icon]')){const l=document.createElement('link');l.rel='icon';l.href='tmo-mark.png';document.head.appendChild(l)}})();
 const TMO=(()=>{
 const FIREBASE_CONFIG={apiKey:"AIzaSyA3ix9PAsO3HzCP6eMJiXpDCMaNH4RraVY",authDomain:"biyahe-e4f9f.firebaseapp.com",projectId:"biyahe-e4f9f",appId:"1:422252815402:web:3aa2ad15743a4b71020f53"};

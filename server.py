@@ -64,6 +64,12 @@ CFG = load_cfg()
 
 
 # ---------------------------------------------------------------- database
+def q_first(path, key):
+    from urllib.parse import urlparse, parse_qs
+    v = parse_qs(urlparse(path).query).get(key)
+    return v[0] if v else None
+
+
 def conn():
     c = sqlite3.connect(DB, timeout=15)
     c.row_factory = sqlite3.Row
@@ -114,6 +120,9 @@ def init_db():
         updated INTEGER, updated_by TEXT);
     CREATE TABLE IF NOT EXISTS sessions(th TEXT PRIMARY KEY, username TEXT NOT NULL, expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, username TEXT, action TEXT, detail TEXT);
+    CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, sender TEXT NOT NULL, room TEXT NOT NULL, body TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS chat_room ON chat(room, id);
+    CREATE TABLE IF NOT EXISTS chat_read(username TEXT NOT NULL, room TEXT NOT NULL, last_id INTEGER NOT NULL, PRIMARY KEY(username, room));
     ''')
     try:
         c.execute('ALTER TABLE users ADD COLUMN modules TEXT')
@@ -422,6 +431,8 @@ class H(SimpleHTTPRequestHandler):
             return self.doc(method, seg[1], seg[2])
         if seg and seg[0] == 'users':
             return self.users(method, seg)
+        if seg and seg[0] == 'chat':
+            return self.chat(method, seg)
         if seg == ['log'] and method == 'GET':
             self.need('admin')
             c = conn()
@@ -534,6 +545,67 @@ class H(SimpleHTTPRequestHandler):
         finally:
             c.close()
         raise ApiError(405, 'Not allowed.')
+
+    # --- office chat: one shared "Office" room plus one-to-one rooms. Polled by chat.js; nothing leaves this PC.
+    def chat(self, method, seg):
+        u = self.need()
+        me = u['username']
+        c = conn()
+        try:
+            def ok_room(room):
+                if room == 'all':
+                    return True
+                if room.startswith('dm:'):
+                    parts = room[3:].split('|')
+                    if len(parts) == 2 and me in parts and parts[0] < parts[1]:
+                        other = parts[1] if parts[0] == me else parts[0]
+                        r = c.execute("SELECT 1 FROM users WHERE username=? AND role!='disabled'", (other,)).fetchone()
+                        return bool(r) and other != me
+                return False
+            if seg == ['chat', 'rooms'] and method == 'GET':
+                people = [dict(r) for r in c.execute("SELECT username,name FROM users WHERE role!='disabled' AND username!=? ORDER BY name", (me,))]
+                unread = {}
+                for r in c.execute('''SELECT m.room, COUNT(*) n FROM chat m LEFT JOIN chat_read r ON r.username=? AND r.room=m.room
+                        WHERE m.sender!=? AND m.id>COALESCE(r.last_id,0) AND (m.room='all' OR m.room LIKE ?) GROUP BY m.room''',
+                        (me, me, 'dm:%')):
+                    room = r['room']
+                    if room == 'all' or (room.startswith('dm:') and me in room[3:].split('|')):
+                        unread[room] = r['n']
+                last = {}
+                for p in people:
+                    a, b = sorted([me, p['username']])
+                    x = c.execute('SELECT MAX(ts) t FROM chat WHERE room=?', ('dm:%s|%s' % (a, b),)).fetchone()
+                    p['last'] = x['t'] or 0
+                    p['room'] = 'dm:%s|%s' % (a, b)
+                return self.reply({'me': me, 'people': people, 'unread': unread})
+            if len(seg) == 2 and method == 'GET':
+                room = seg[1]
+                if not ok_room(room):
+                    raise ApiError(403, 'That conversation is not available.')
+                after = int(q_first(self.path, 'after') or 0)
+                rows = [dict(r) for r in c.execute(
+                    'SELECT m.id,m.ts,m.sender,m.body,u.name FROM chat m LEFT JOIN users u ON u.username=m.sender WHERE m.room=? AND m.id>? ORDER BY m.id DESC LIMIT 200',
+                    (room, after))][::-1]
+                if rows:
+                    c.execute('INSERT INTO chat_read(username,room,last_id) VALUES(?,?,?) ON CONFLICT(username,room) DO UPDATE SET last_id=MAX(last_id,excluded.last_id)',
+                              (me, room, rows[-1]['id']))
+                    c.commit()
+                return self.reply({'messages': rows})
+            if len(seg) == 2 and method == 'POST':
+                room = seg[1]
+                if not ok_room(room):
+                    raise ApiError(403, 'That conversation is not available.')
+                text = str(self.body().get('body') or '').strip()[:2000]
+                if not text:
+                    raise ApiError(400, 'Type a message first.')
+                cur = c.execute('INSERT INTO chat(ts,sender,room,body) VALUES(?,?,?,?)', (now(), me, room, text))
+                c.execute('INSERT INTO chat_read(username,room,last_id) VALUES(?,?,?) ON CONFLICT(username,room) DO UPDATE SET last_id=MAX(last_id,excluded.last_id)',
+                          (me, room, cur.lastrowid))
+                c.commit()
+                return self.reply({'id': cur.lastrowid})
+            raise ApiError(404, 'Not found.')
+        finally:
+            c.close()
 
     def users(self, method, seg):
         u = self.need('admin')
