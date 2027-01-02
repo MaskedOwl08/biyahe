@@ -131,6 +131,8 @@ def init_db():
     CREATE TABLE IF NOT EXISTS log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, username TEXT, action TEXT, detail TEXT);
     CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, sender TEXT NOT NULL, room TEXT NOT NULL, body TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS chat_room ON chat(room, id);
+    CREATE TABLE IF NOT EXISTS chat_groups(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_by TEXT, created INTEGER);
+    CREATE TABLE IF NOT EXISTS chat_members(gid INTEGER NOT NULL, username TEXT NOT NULL, PRIMARY KEY(gid, username));
     CREATE TABLE IF NOT EXISTS chat_read(username TEXT NOT NULL, room TEXT NOT NULL, last_id INTEGER NOT NULL, PRIMARY KEY(username, room));
     ''')
     try:
@@ -571,6 +573,8 @@ class H(SimpleHTTPRequestHandler):
             def ok_room(room):
                 if room == 'all':
                     return True
+                if room.startswith('g:') and room[2:].isdigit():
+                    return bool(c.execute('SELECT 1 FROM chat_members WHERE gid=? AND username=?', (int(room[2:]), me)).fetchone())
                 if room.startswith('dm:'):
                     parts = room[3:].split('|')
                     if len(parts) == 2 and me in parts and parts[0] < parts[1]:
@@ -579,6 +583,13 @@ class H(SimpleHTTPRequestHandler):
                         return bool(r) and other != me
                 return False
 
+            def my_groups():
+                out = []
+                for g in c.execute('SELECT g.id,g.name,g.created_by FROM chat_groups g JOIN chat_members m ON m.gid=g.id WHERE m.username=? ORDER BY g.id', (me,)):
+                    mem = [dict(x) for x in c.execute('SELECT u.username,u.name FROM chat_members m JOIN users u ON u.username=m.username WHERE m.gid=? ORDER BY u.name', (g['id'],))]
+                    out.append({'room': 'g:%d' % g['id'], 'id': g['id'], 'name': g['name'], 'created_by': g['created_by'], 'members': mem})
+                return out
+
             def mark(room, last_id):
                 c.execute('INSERT INTO chat_read(username,room,last_id) VALUES(?,?,?) ON CONFLICT(username,room) DO UPDATE SET last_id=MAX(last_id,excluded.last_id)',
                           (me, room, last_id))
@@ -586,23 +597,66 @@ class H(SimpleHTTPRequestHandler):
             if seg == ['chat', 'rooms'] and method == 'GET':
                 tnow = time.time()
                 people = [dict(r) for r in c.execute("SELECT username,name FROM users WHERE role!='disabled' AND username!=? ORDER BY name", (me,))]
+                groups = my_groups()
+                mine_rooms = {g['room'] for g in groups}
                 unread = {}
                 for r in c.execute("""SELECT m.room, COUNT(*) n FROM chat m LEFT JOIN chat_read r ON r.username=? AND r.room=m.room
                         WHERE m.sender!=? AND m.deleted=0 AND m.id>COALESCE(r.last_id,0) GROUP BY m.room""", (me, me)):
                     room = r['room']
-                    if room == 'all' or (room.startswith('dm:') and me in room[3:].split('|')):
+                    if room == 'all' or (room.startswith('dm:') and me in room[3:].split('|')) or room in mine_rooms:
                         unread[room] = r['n']
                 last = {}
                 for r in c.execute('SELECT m.room,m.ts,m.sender,m.body,m.deleted FROM chat m WHERE m.id IN (SELECT MAX(id) FROM chat GROUP BY room)'):
-                    if r['room'] == 'all' or (r['room'].startswith('dm:') and me in r['room'][3:].split('|')):
+                    if r['room'] == 'all' or (r['room'].startswith('dm:') and me in r['room'][3:].split('|')) or r['room'] in mine_rooms:
                         last[r['room']] = {'ts': r['ts'], 'mine': r['sender'] == me, 'sender': r['sender'],
                                            'body': 'Message unsent' if r['deleted'] else r['body'][:80]}
                 for p in people:
                     a, b = sorted([me, p['username']])
                     p['room'] = 'dm:%s|%s' % (a, b)
                     p['online'] = tnow - PRESENCE.get(p['username'], 0) < 45
-                return self.reply({'me': me, 'people': people, 'unread': unread, 'last': last,
+                return self.reply({'me': me, 'people': people, 'groups': groups, 'unread': unread, 'last': last,
                                    'https_port': int(CFG.get('https_port') or 0) if os.path.exists(CERT) and os.path.exists(KEY) else 0})
+            if seg == ['chat', 'groups'] and method == 'POST':
+                d = self.body()
+                name = str(d.get('name') or '').strip()[:60]
+                want = {str(x) for x in (d.get('members') or [])}
+                want.discard(me)
+                ok = {r['username'] for r in c.execute("SELECT username FROM users WHERE role!='disabled'")}
+                want &= ok
+                if not name:
+                    raise ApiError(400, 'Give the group a name.')
+                if not want:
+                    raise ApiError(400, 'Choose at least one person.')
+                cur = c.execute('INSERT INTO chat_groups(name,created_by,created) VALUES(?,?,?)', (name, me, now()))
+                gid = cur.lastrowid
+                for m in want | {me}:
+                    c.execute('INSERT OR IGNORE INTO chat_members(gid,username) VALUES(?,?)', (gid, m))
+                sys_cur = c.execute('INSERT INTO chat(ts,sender,room,body) VALUES(?,?,?,?)', (now(), me, 'g:%d' % gid, '👋 created the group "%s"' % name))
+                c.commit()
+                return self.reply({'room': 'g:%d' % gid})
+            if len(seg) == 4 and seg[1] == 'groups' and seg[2].isdigit() and method == 'POST' and seg[3] in ('add', 'leave'):
+                gid = int(seg[2])
+                if not ok_room('g:%d' % gid):
+                    raise ApiError(403, 'That group is not available.')
+                if seg[3] == 'leave':
+                    c.execute('DELETE FROM chat_members WHERE gid=? AND username=?', (gid, me))
+                    c.execute('INSERT INTO chat(ts,sender,room,body) VALUES(?,?,?,?)', (now(), me, 'g:%d' % gid, '🚪 left the group'))
+                    if not c.execute('SELECT 1 FROM chat_members WHERE gid=?', (gid,)).fetchone():
+                        c.execute('DELETE FROM chat_groups WHERE id=?', (gid,))
+                        c.execute('DELETE FROM chat WHERE room=?', ('g:%d' % gid,))
+                    c.commit()
+                    return self.reply({'ok': True})
+                d = self.body()
+                ok = {r['username']: r['name'] for r in c.execute("SELECT username,name FROM users WHERE role!='disabled'")}
+                added = []
+                for m in {str(x) for x in (d.get('members') or [])}:
+                    if m in ok and not c.execute('SELECT 1 FROM chat_members WHERE gid=? AND username=?', (gid, m)).fetchone():
+                        c.execute('INSERT INTO chat_members(gid,username) VALUES(?,?)', (gid, m))
+                        added.append(ok[m])
+                if added:
+                    c.execute('INSERT INTO chat(ts,sender,room,body) VALUES(?,?,?,?)', (now(), me, 'g:%d' % gid, '➕ added ' + ', '.join(added)))
+                c.commit()
+                return self.reply({'ok': True, 'added': added})
             if len(seg) == 3 and seg[2] == 'typing' and method == 'POST':
                 if not ok_room(seg[1]):
                     raise ApiError(403, 'That conversation is not available.')

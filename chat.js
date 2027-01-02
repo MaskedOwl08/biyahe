@@ -5,7 +5,7 @@
   const base=(function(){const s=document.currentScript&&document.currentScript.src;return s?s.replace(/[^\/]*$/,''):''})();
   const api=(m,u,b)=>fetch(base+u,{method:m,credentials:'same-origin',headers:{'Content-Type':'application/json','X-TMO':'1'},body:b?JSON.stringify(b):undefined}).then(r=>r.ok?r.json():Promise.reject(r.status));
   const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let httpsPort=0,me='',people=[],unread={},last={},room=null,open=false,timer=0,sig='',lastTypeSent=0,filt='',thread={messages:[],typing:[],seen_id:0,online:false},prevTotal=-1,emojiOn=false;
+  let groups=[],httpsPort=0,me='',people=[],unread={},last={},room=null,open=false,timer=0,sig='',lastTypeSent=0,filt='',thread={messages:[],typing:[],seen_id:0,online:false},prevTotal=-1,emojiOn=false;
   const COLORS=['#3B4EF0','#F0568F','#2DD4A7','#FB923C','#A78BFA','#22D3EE','#E5484D','#0EA5A4'];
   const col=s=>{let h=0;for(const ch of String(s))h=(h*31+ch.charCodeAt(0))|0;return COLORS[Math.abs(h)%COLORS.length]};
   const ini=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
@@ -108,33 +108,57 @@
   /* ---------- chat list ---------- */
   function listView(){
     room=null;emojiOn=false;
-    const items=[{room:'all',name:'Office (everyone)',group:true}].concat(people.map(p=>({room:p.room,name:p.name,key:p.username,online:p.online})));
+    const items=[{room:'all',name:'Office (everyone)',group:true}].concat(groups.map(g=>({room:g.room,name:g.name,group:true,custom:true,n:g.members.length}))).concat(people.map(p=>({room:p.room,name:p.name,key:p.username,online:p.online})));
     const f=filt.toLowerCase();
     items.sort((a,b)=>((last[b.room]||{}).ts||0)-((last[a.room]||{}).ts||0)||a.name.localeCompare(b.name));
     const shown=items.filter(x=>f?x.name.toLowerCase().includes(f):(x.group||last[x.room]));   // people you have not talked to only appear when you search or when they are online
     const act=online();
-    box.innerHTML=`<div class="hd"><h3>Chats</h3><button class="ib" id="cX" title="Close">&times;</button></div>
+    box.innerHTML=`<div class="hd"><h3>Chats</h3><button class="ib" id="cNG" title="New group chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="17" height="17"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></button><button class="ib" id="cX" title="Close">&times;</button></div>
      <input class="srch" id="cS" placeholder="Search people" value="${esc(filt)}">
      <div class="sec"><u></u>Online now · ${act.length}</div>${act.length?`<div class="act">${act.map(p=>`<button data-r="${esc(p.room)}" title="${esc(p.name)}">${av(p.name,p.username,true)}<span class="t">${esc(p.name.split(' ')[0])}</span></button>`).join('')}</div>`:'<div class="none">Nobody else is online right now</div>'}<div class="sec lite">All chats</div>
      <div class="lst">${shown.map(x=>{const l=last[x.room],un=unread[x.room];const pre=l?((l.mine?'You: ':(x.group?(((people.find(p=>p.username===l.sender)||{}).name||l.sender).split(' ')[0]+': '):''))+l.body):(x.group?'Say hello to everyone':'Start a conversation');
       return `<button class="it${un?' un':''}" data-r="${esc(x.room)}">${x.group?grp():av(x.name,x.key,x.online)}<span class="tx"><b>${esc(x.name)}</b><small>${esc(pre)}</small></span><span class="r">${l?when(l.ts):''}${un?'<span class="dot"></span>':''}</span></button>`}).join('')||'<div class="emp">No one found.</div>'}${f?'':'<div class="none" style="padding-top:10px">To start a new chat, search a name or tap someone who is online.</div>'}</div>`;
-    $('cX').onclick=closeAll;
+    $('cX').onclick=closeAll;$('cNG').onclick=newGroupView;
     const s=$('cS');s.oninput=()=>{filt=s.value;const pos=s.selectionStart;listView();const n=$('cS');n.focus();n.setSelectionRange(pos,pos)};
     box.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>openRoom(b.dataset.r));
   }
   const $=id=>document.getElementById(id);
 
+
+  /* ---------- group chats ---------- */
+  function newGroupView(){
+    box.innerHTML=`<div class="hd"><button class="ib" id="cB" title="Back">&#8592;</button><h3 style="font-size:17px">New group</h3><button class="ib" id="cX" title="Close">&times;</button></div>
+     <input class="srch" id="gN" placeholder="Group name (e.g. Finance team)" maxlength="60">
+     <div class="sec lite">Add people</div><div class="lst">${people.map(p=>`<label class="it" style="cursor:pointer">${av(p.name,p.username,p.online)}<span class="tx"><b>${esc(p.name)}</b></span><input type="checkbox" class="gm" value="${esc(p.username)}" style="width:18px;height:18px"></label>`).join('')||'<div class="emp">No other people yet.</div>'}</div>
+     <div id="gE" class="none" style="color:#ff8aa8"></div><div class="cmp"><button class="ib" id="gGo" style="width:auto;border-radius:20px;padding:0 18px;background:#FFB454;color:#1b1030;font-weight:800;font-size:14px">Create group</button></div>`;
+    $('cB').onclick=()=>listView();$('cX').onclick=closeAll;
+    $('gGo').onclick=async()=>{const name=$('gN').value.trim(),m=[...box.querySelectorAll('.gm:checked')].map(x=>x.value);
+      if(!name){$('gE').textContent='Give the group a name.';return}if(!m.length){$('gE').textContent='Choose at least one person.';return}
+      try{const r=await api('POST','api/chat/groups',{name,members:m});await rooms();openRoom(r.room)}catch(e){$('gE').textContent='Could not create the group.'}};
+  }
+  function groupInfo(G){
+    if(!G)return;const mem=new Set(G.members.map(m=>m.username));const others=people.filter(p=>!mem.has(p.username));
+    box.innerHTML=`<div class="hd"><button class="ib" id="cB" title="Back">&#8592;</button><h3 style="font-size:17px">${esc(G.name)}</h3><button class="ib" id="cX" title="Close">&times;</button></div>
+     <div class="sec lite">${G.members.length} members</div><div class="lst">${G.members.map(m=>`<div class="it" style="cursor:default">${av(m.name,m.username,(people.find(p=>p.username===m.username)||{}).online)}<span class="tx"><b>${esc(m.name)}${m.username===me?' (you)':''}</b></span></div>`).join('')}
+     ${others.length?`<div class="sec lite">Add people</div>${others.map(p=>`<label class="it" style="cursor:pointer">${av(p.name,p.username,p.online)}<span class="tx"><b>${esc(p.name)}</b></span><input type="checkbox" class="gm" value="${esc(p.username)}" style="width:18px;height:18px"></label>`).join('')}`:''}</div>
+     <div class="cmp" style="gap:10px">${others.length?'<button class="ib" id="gAdd" style="width:auto;border-radius:20px;padding:0 16px;background:#3B4EF0;color:#fff;font-weight:700;font-size:13.5px">Add selected</button>':''}<button class="ib" id="gLv" style="width:auto;border-radius:20px;padding:0 16px;background:#e5484d;color:#fff;font-weight:700;font-size:13.5px">Leave group</button></div>`;
+    $('cB').onclick=()=>openRoom(G.room);$('cX').onclick=closeAll;
+    if($('gAdd'))$('gAdd').onclick=async()=>{const m=[...box.querySelectorAll('.gm:checked')].map(x=>x.value);if(!m.length)return;await api('POST','api/chat/groups/'+G.id+'/add',{members:m}).catch(()=>{});await rooms();openRoom(G.room)};
+    $('gLv').onclick=async()=>{if(!confirm('Leave "'+G.name+'"?'))return;await api('POST','api/chat/groups/'+G.id+'/leave').catch(()=>{});room=null;await rooms();listView()};
+  }
+
   /* ---------- a conversation ---------- */
   const EMO=['😀','😂','😍','🥰','😎','🤔','😅','😭','🙏','👍','👏','🎉','❤️','🔥','✅','🙌'];
   function openRoom(r){
     room=r;thread={messages:[],typing:[],seen_id:0,online:false};sig='';emojiOn=false;delete unread[r];badge();
-    const isAll=r==='all',p=people.find(x=>x.room===r);
-    box.innerHTML=`<div class="hd"><button class="ib" id="cB" title="Back">&#8592;</button>${isAll?grp('s'):av(p?p.name:'',p&&p.username,false,'s')}<div class="n"><b>${isAll?'Office (everyone)':esc(p?p.name:'')}</b><small id="cSub">${isAll?'All staff':''}</small></div>${isAll||!window.RTCPeerConnection?'':'<button class="ib" id="cCall" title="Voice call"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></button>'}<button class="ib" id="cX" title="Close">&times;</button></div>
+    const isAll=r==='all',G=groups.find(x=>x.room===r),isG=!!G,p=people.find(x=>x.room===r);
+    box.innerHTML=`<div class="hd"><button class="ib" id="cB" title="Back">&#8592;</button>${isAll||isG?grp('s'):av(p?p.name:'',p&&p.username,false,'s')}<div class="n"><b>${isAll?'Office (everyone)':isG?esc(G.name):esc(p?p.name:'')}</b><small id="cSub">${isAll?'All staff':isG?G.members.length+' members':''}</small></div>${isG?'<button class="ib" id="cInfo" title="Group members">&#9432;</button>':''}${isAll||isG||!window.RTCPeerConnection?'':'<button class="ib" id="cCall" title="Voice call"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></button>'}<button class="ib" id="cX" title="Close">&times;</button></div>
      <div class="ms" id="cM"><div class="emp">Loading…</div></div>
      <div class="emo" id="cE">${EMO.map(e=>`<button type="button">${e}</button>`).join('')}</div>
      <div class="cmp"><button class="ib" id="cEm" type="button" title="Emoji"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/></svg></button><textarea id="cI" rows="1" placeholder="Aa" maxlength="2000"></textarea><button class="ib" id="cSend" type="button" title="Send"></button></div>`;
     $('cB').onclick=async()=>{await rooms();listView()};$('cX').onclick=closeAll;
     if($('cCall')&&p)$('cCall').onclick=()=>startCall(p.username,p.name,p.room);
+    if($('cInfo'))$('cInfo').onclick=()=>groupInfo(G);
     const I=$('cI');
     const sendIcon=()=>{$('cSend').innerHTML=I.value.trim()?'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5v-6.2l11-2.3-11-2.3V3.5L22 12z"/></svg>':'<span style="font-size:22px">👍</span>'};sendIcon();
     I.oninput=()=>{I.style.height='38px';I.style.height=Math.min(96,I.scrollHeight)+'px';sendIcon();if(Date.now()-lastTypeSent>2500){lastTypeSent=Date.now();api('POST','api/chat/'+encodeURIComponent(room)+'/typing').catch(()=>{})}};
@@ -150,14 +174,14 @@
     const ms=$('cM');if(!ms)return;const d=thread,s=JSON.stringify([d.messages.map(m=>[m.id,m.deleted]),d.typing,d.seen_id,d.online]);
     if(s===sig&&!force)return;sig=s;
     const atEnd=ms.scrollHeight-ms.scrollTop-ms.clientHeight<80||force;
-    const sub=$('cSub');if(sub&&room!=='all')sub.textContent=d.online?'Active now':'';
+    const sub=$('cSub');if(sub&&room.startsWith('dm:'))sub.textContent=d.online?'Active now':'';
     let h='',prev=null;const M=d.messages,lastMine=[...M].reverse().find(m=>m.sender===me&&!m.deleted);
     M.forEach((m,i)=>{
       const mine=m.sender===me,nx=M[i+1];
       if(!prev||m.ts-prev.ts>1200)h+=`<div class="ts">${stamp(m.ts)}</div>`;
       const first=!prev||prev.sender!==m.sender||m.ts-prev.ts>1200||prev.deleted!==m.deleted&&false;
       const lastInGroup=!nx||nx.sender!==m.sender||nx.ts-m.ts>1200;
-      if(!mine&&first&&room==='all')h+=`<div class="who">${esc(m.name||m.sender)}</div>`;
+      if(!mine&&first&&(room==='all'||room.startsWith('g:')))h+=`<div class="who">${esc(m.name||m.sender)}</div>`;
       const big=!m.deleted&&/^(\p{Extended_Pictographic}|\u200d|\ufe0f|\s){1,6}$/u.test(m.body);
       h+=`<div class="rw${mine?' me':''}${first?' first':''}${lastInGroup?' last':''}">${mine?'':(lastInGroup?av(m.name||m.sender,m.sender,false,'xs'):'<span class="sp"></span>')}${mine&&!m.deleted?`<button class="unsend" data-u="${m.id}" title="Unsend">Unsend</button>`:''}<div class="bb${big?' big':''}${m.deleted?' un':''}">${m.deleted?(mine?'You unsent a message':'Message unsent'):esc(m.body)}</div></div>`;
       if(lastMine&&m.id===lastMine.id&&room!=='all'&&d.seen_id>=m.id)h+='<div class="seen">Seen</div>';
@@ -170,7 +194,7 @@
   }
   async function load(force){if(!room)return;try{const r=await api('GET','api/chat/'+encodeURIComponent(room));if(room){thread=r;if(r.messages.length){delete unread[room];badge()}render(force)}}catch(e){}}
   async function rooms(){
-    try{const r=await api('GET','api/chat/rooms');me=r.me;httpsPort=r.https_port||0;people=r.people;last=r.last||{};const was=total();unread=r.unread||{};if(open&&room)delete unread[room];
+    try{const r=await api('GET','api/chat/rooms');me=r.me;httpsPort=r.https_port||0;people=r.people;groups=r.groups||[];last=r.last||{};const was=total();unread=r.unread||{};if(open&&room)delete unread[room];
       const t=total();if(prevTotal>=0&&t>prevTotal&&!(open&&room&&!document.hidden))beep();prevTotal=t;badge();btn.classList.add('on');return true}catch(e){btn.classList.remove('on');return false}}
   async function tick(){if(document.hidden)return;await rooms();if(open){if(room)await load(false);else if(document.activeElement!==$('cS'))listView()}}
   function schedule(){clearInterval(timer);timer=setInterval(tick,open&&room?2500:open?5000:12000)}
