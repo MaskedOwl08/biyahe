@@ -5,7 +5,7 @@
   const base=(function(){const s=document.currentScript&&document.currentScript.src;return s?s.replace(/[^\/]*$/,''):''})();
   const api=(m,u,b)=>fetch(base+u,{method:m,credentials:'same-origin',headers:{'Content-Type':'application/json','X-TMO':'1'},body:b?JSON.stringify(b):undefined}).then(r=>r.ok?r.json():Promise.reject(r.status));
   const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let groups=[],httpsPort=0,me='',people=[],unread={},last={},room=null,open=false,timer=0,sig='',lastTypeSent=0,filt='',thread={messages:[],typing:[],seen_id:0,online:false},prevTotal=-1,emojiOn=false;
+  let view='list',groups=[],httpsPort=0,me='',people=[],unread={},last={},room=null,open=false,timer=0,sig='',lastTypeSent=0,filt='',thread={messages:[],typing:[],seen_id:0,online:false},prevTotal=-1,emojiOn=false;
   const COLORS=['#3B4EF0','#F0568F','#2DD4A7','#FB923C','#A78BFA','#22D3EE','#E5484D','#0EA5A4'];
   const col=s=>{let h=0;for(const ch of String(s))h=(h*31+ch.charCodeAt(0))|0;return COLORS[Math.abs(h)%COLORS.length]};
   const ini=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase();
@@ -107,7 +107,7 @@
 
   /* ---------- chat list ---------- */
   function listView(){
-    room=null;emojiOn=false;
+    room=null;emojiOn=false;view='list';
     const items=[{room:'all',name:'Office (everyone)',group:true}].concat(groups.map(g=>({room:g.room,name:g.name,group:true,custom:true,n:g.members.length}))).concat(people.map(p=>({room:p.room,name:p.name,key:p.username,online:p.online})));
     const f=filt.toLowerCase();
     items.sort((a,b)=>((last[b.room]||{}).ts||0)-((last[a.room]||{}).ts||0)||a.name.localeCompare(b.name));
@@ -127,6 +127,7 @@
 
   /* ---------- group chats ---------- */
   function newGroupView(){
+    view='new';room=null;
     box.innerHTML=`<div class="hd"><button class="ib" id="cB" title="Back">&#8592;</button><h3 style="font-size:17px">New group</h3><button class="ib" id="cX" title="Close">&times;</button></div>
      <input class="srch" id="gN" placeholder="Group name (e.g. Finance team)" maxlength="60">
      <div class="sec lite">Add people</div><div class="lst">${people.map(p=>`<label class="it" style="cursor:pointer">${av(p.name,p.username,p.online)}<span class="tx"><b>${esc(p.name)}</b></span><input type="checkbox" class="gm" value="${esc(p.username)}" style="width:18px;height:18px"></label>`).join('')||'<div class="emp">No other people yet.</div>'}</div>
@@ -137,7 +138,8 @@
       try{const r=await api('POST','api/chat/groups',{name,members:m});await rooms();openRoom(r.room)}catch(e){$('gE').textContent='Could not create the group.'}};
   }
   function groupInfo(G){
-    if(!G)return;const mem=new Set(G.members.map(m=>m.username));const others=people.filter(p=>!mem.has(p.username));
+    if(!G)return;view='info';
+const mem=new Set(G.members.map(m=>m.username));const others=people.filter(p=>!mem.has(p.username));
     box.innerHTML=`<div class="hd"><button class="ib" id="cB" title="Back">&#8592;</button><h3 style="font-size:17px">${esc(G.name)}</h3><button class="ib" id="cX" title="Close">&times;</button></div>
      <div class="sec lite">${G.members.length} members</div><div class="lst">${G.members.map(m=>`<div class="it" style="cursor:default">${av(m.name,m.username,(people.find(p=>p.username===m.username)||{}).online)}<span class="tx"><b>${esc(m.name)}${m.username===me?' (you)':''}</b></span></div>`).join('')}
      ${others.length?`<div class="sec lite">Add people</div>${others.map(p=>`<label class="it" style="cursor:pointer">${av(p.name,p.username,p.online)}<span class="tx"><b>${esc(p.name)}</b></span><input type="checkbox" class="gm" value="${esc(p.username)}" style="width:18px;height:18px"></label>`).join('')}`:''}</div>
@@ -150,7 +152,7 @@
   /* ---------- a conversation ---------- */
   const EMO=['😀','😂','😍','🥰','😎','🤔','😅','😭','🙏','👍','👏','🎉','❤️','🔥','✅','🙌'];
   function openRoom(r){
-    room=r;thread={messages:[],typing:[],seen_id:0,online:false};sig='';emojiOn=false;delete unread[r];badge();
+    view='room';room=r;thread={messages:[],typing:[],seen_id:0,online:false};sig='';emojiOn=false;delete unread[r];badge();
     const isAll=r==='all',G=groups.find(x=>x.room===r),isG=!!G,p=people.find(x=>x.room===r);
     box.innerHTML=`<div class="hd"><button class="ib" id="cB" title="Back">&#8592;</button>${isAll||isG?grp('s'):av(p?p.name:'',p&&p.username,false,'s')}<div class="n"><b>${isAll?'Office (everyone)':isG?esc(G.name):esc(p?p.name:'')}</b><small id="cSub">${isAll?'All staff':isG?G.members.length+' members':''}</small></div>${isG?'<button class="ib" id="cInfo" title="Group members">&#9432;</button>':''}${isAll||isG||!window.RTCPeerConnection?'':'<button class="ib" id="cCall" title="Voice call"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg></button>'}<button class="ib" id="cX" title="Close">&times;</button></div>
      <div class="ms" id="cM"><div class="emp">Loading…</div></div>
@@ -196,7 +198,7 @@
   async function rooms(){
     try{const r=await api('GET','api/chat/rooms');me=r.me;httpsPort=r.https_port||0;people=r.people;groups=r.groups||[];last=r.last||{};const was=total();unread=r.unread||{};if(open&&room)delete unread[room];
       const t=total();if(prevTotal>=0&&t>prevTotal&&!(open&&room&&!document.hidden))beep();prevTotal=t;badge();btn.classList.add('on');return true}catch(e){btn.classList.remove('on');return false}}
-  async function tick(){if(document.hidden)return;await rooms();if(open){if(room)await load(false);else if(document.activeElement!==$('cS'))listView()}}
+  async function tick(){if(document.hidden)return;await rooms();if(open){if(room)await load(false);else if(view==='list'&&document.activeElement!==$('cS'))listView()}}
   function schedule(){clearInterval(timer);timer=setInterval(tick,open&&room?2500:open?5000:12000)}
   function closeAll(){open=false;box.classList.remove('on');schedule()}
   btn.onclick=async()=>{open=!open;box.classList.toggle('on',open);if(open){await rooms();room?openRoom(room):listView()}schedule()};
