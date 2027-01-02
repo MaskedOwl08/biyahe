@@ -67,3 +67,14 @@ Open port 8443 in Windows Firewall (administrator window):
 
 Restart the server. People who want to call (and answer) open the app at `https://<server address>:8443/` and accept the
 one-time browser warning (Advanced, Continue). The normal `http://...:8080` address keeps working for everything else.
+
+### Remove the "Not secure" warning (install the office certificate once per PC)
+
+`make-cert.py` also writes `tmo-hub-ca.crt`. Each PC installs it once, then the padlock shows and the warning is gone:
+
+1. On the PC, open `http://192.168.1.8:8080/tmo-hub-ca.crt` (it downloads a small file).
+2. Double-click the file, choose **Install Certificate**, **Current User**, **Place all certificates in the following store**,
+   **Browse** and pick **Trusted Root Certification Authorities**, then Finish and **Yes**.
+   (Or in PowerShell: `Import-Certificate -FilePath "$env:USERPROFILE\Downloads\tmo-hub-ca.crt" -CertStoreLocation Cert:\CurrentUser\Root`)
+3. Close and reopen the browser. Chrome and Edge use this automatically. Firefox needs: Settings, Privacy & Security, Certificates, View Certificates, Authorities, Import.
+4. Phones: open the same file and install it as a CA / "profile"; on iPhone also enable it under Settings, General, About, Certificate Trust Settings.

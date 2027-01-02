@@ -275,7 +275,7 @@ class ApiError(Exception):
         self.status, self.msg, self.code = status, msg, code
 
 
-STATIC_EXT = {'.html', '.js', '.mjs', '.css', '.png', '.jpg', '.jpeg', '.svg', '.ico', '.webmanifest', '.woff2', '.txt'}
+STATIC_EXT = {'.html', '.js', '.mjs', '.css', '.png', '.jpg', '.jpeg', '.svg', '.ico', '.webmanifest', '.woff2', '.txt', '.crt'}
 DOC_RE = re.compile(r'^[a-z0-9_-]{1,40}$')
 
 
@@ -296,7 +296,7 @@ def role_can(role, coll, ident, user, write):
 class H(SimpleHTTPRequestHandler):
     server_version = 'TMOHub'
     # Windows can map .js/.mjs to the wrong type, which breaks ES modules; set them explicitly.
-    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, '.js': 'text/javascript', '.mjs': 'text/javascript',
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map, '.crt': 'application/x-x509-ca-cert', '.js': 'text/javascript', '.mjs': 'text/javascript',
                       '.css': 'text/css', '.svg': 'image/svg+xml', '.html': 'text/html; charset=utf-8', '.json': 'application/json'}
 
     # --- plumbing
